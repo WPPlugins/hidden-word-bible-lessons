@@ -4,7 +4,7 @@ Tags: bible, scripture, discipleship, memorization, verse of the day
 Requires at least: 6.2
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 2.0.0
+Stable tag: 2.0.1
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -94,6 +94,10 @@ Yes. Use the shortcode `[hwbl_lesson]` in any page builder text widget or the Gu
 5. Plugin settings — schedule mode and translation switcher
 
 == Changelog ==
+
+= 2.0.1 =
+* Verse of the Day Explain: clearer errors when AI explain is off or no provider is ready; follow site AI toggle when the VOTD explain option has never been saved
+* Log AI generation failures for Verse of the Day Explain to help diagnose Connectors/BYOK issues
 
 = 2.0.0 =
 * Merge former Premium add-on into this plugin (all features free, no license gate)
@@ -196,6 +200,9 @@ Yes. Use the shortcode `[hwbl_lesson]` in any page builder text widget or the Gu
 * Gutenberg block and shortcodes
 
 == Upgrade Notice ==
+
+= 2.0.1 =
+Improves Verse of the Day AI Explain messaging and diagnostics when AI is not ready.
 
 = 1.6.0 =
 Adds SM-2 memorization, server streak sync, four practice modes, and hwbl/v1 REST as the primary API namespace.

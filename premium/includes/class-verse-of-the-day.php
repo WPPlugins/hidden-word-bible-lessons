@@ -95,17 +95,16 @@ class THW_Premium_Verse_Of_The_Day {
 	 */
 	public static function ajax_auth_bootstrap() {
 		nocache_headers();
+		$ai_ready = self::is_ai_explain_enabled()
+			&& function_exists( 'thw_premium_ai_frontend_available' )
+			&& thw_premium_ai_frontend_available();
 		wp_send_json_success(
 			array(
 				'nonce'       => wp_create_nonce( 'wp_rest' ),
 				'loggedIn'    => is_user_logged_in(),
 				'canGenerate' => self::is_ai_available(),
-				'aiReady'     => self::is_ai_explain_enabled()
-					&& function_exists( 'thw_premium_ai_frontend_available' )
-					&& thw_premium_ai_frontend_available(),
-				'aiReason'    => function_exists( 'thw_premium_ai_frontend_unavailable_reason' )
-					? thw_premium_ai_frontend_unavailable_reason()
-					: '',
+				'aiReady'     => $ai_ready,
+				'aiReason'    => $ai_ready ? '' : self::get_ai_unavailable_reason(),
 			)
 		);
 	}
@@ -168,10 +167,35 @@ class THW_Premium_Verse_Of_The_Day {
 	/**
 	 * Whether AI explain for VOTD is enabled in admin.
 	 *
+	 * When the option has never been saved, follow the site-wide AI toggle so
+	 * enabling AI Features also turns on Verse of the Day explain.
+	 *
 	 * @return bool
 	 */
 	public static function is_ai_explain_enabled() {
-		return (bool) get_option( self::EXPLAIN_OPT, false );
+		$value = get_option( self::EXPLAIN_OPT, null );
+		if ( null === $value ) {
+			return function_exists( 'hwbl_is_ai_enabled' ) && hwbl_is_ai_enabled();
+		}
+
+		return (bool) $value;
+	}
+
+	/**
+	 * Why VOTD explain cannot generate right now (empty when ready).
+	 *
+	 * @return string
+	 */
+	public static function get_ai_unavailable_reason() {
+		if ( ! self::is_ai_explain_enabled() ) {
+			return __( 'AI explanation for Verse of the Day is turned off. Enable it under Bible Lessons → Advanced → Verse of the Day → AI explanation.', 'hidden-word-bible-lessons' );
+		}
+
+		if ( function_exists( 'thw_premium_ai_frontend_unavailable_reason' ) ) {
+			return thw_premium_ai_frontend_unavailable_reason();
+		}
+
+		return __( 'AI explanation is not available on this site right now.', 'hidden-word-bible-lessons' );
 	}
 
 	/**
@@ -391,8 +415,8 @@ class THW_Premium_Verse_Of_The_Day {
 						</a>
 					</p>
 					<?php
-					$ai_reason = ( is_user_logged_in() && ! $ai_ok && function_exists( 'thw_premium_ai_frontend_unavailable_reason' ) )
-						? thw_premium_ai_frontend_unavailable_reason()
+					$ai_reason = ( is_user_logged_in() && ! $ai_ok )
+						? self::get_ai_unavailable_reason()
 						: '';
 					?>
 					<p class="thw-votd__explain-hint thw-votd__explain-ai-hint"<?php echo $ai_reason ? '' : ' hidden'; ?>>
@@ -1651,12 +1675,7 @@ class THW_Premium_Verse_Of_The_Day {
 		if ( ! self::is_ai_explain_enabled()
 			|| ! function_exists( 'thw_premium_ai_frontend_available' )
 			|| ! thw_premium_ai_frontend_available() ) {
-			$reason = function_exists( 'thw_premium_ai_frontend_unavailable_reason' )
-				? thw_premium_ai_frontend_unavailable_reason()
-				: '';
-			if ( '' === $reason ) {
-				$reason = __( 'AI explanation is not available on this site right now.', 'hidden-word-bible-lessons' );
-			}
+			$reason = self::get_ai_unavailable_reason();
 			return new WP_Error(
 				'thw_votd_ai_unavailable',
 				$reason,
@@ -1676,6 +1695,13 @@ class THW_Premium_Verse_Of_The_Day {
 		$system_instruction = thw_premium_build_ai_system_instruction( $rules );
 		$result             = THW_Premium_AI_Client::generate_text( $prompt, $system_instruction );
 		if ( is_wp_error( $result ) ) {
+			// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- intentional ops log for AI failures.
+			error_log(
+				'[THW VOTD] AI generate failed: '
+				. $result->get_error_code()
+				. ' — '
+				. $result->get_error_message()
+			);
 			return $result;
 		}
 
@@ -1855,6 +1881,9 @@ class THW_Premium_Verse_Of_The_Day {
 				'siteToday'             => wp_date( 'Y-m-d' ),
 				'loggedIn'              => is_user_logged_in(),
 				'canGenerate'           => self::is_ai_available(),
+				'aiReason'              => ( is_user_logged_in() && ! self::is_ai_available() )
+					? self::get_ai_unavailable_reason()
+					: '',
 				'delivery'              => self::get_explain_delivery(),
 			)
 		);
