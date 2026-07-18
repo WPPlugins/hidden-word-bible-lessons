@@ -1,0 +1,53 @@
+.hwbl-meta-table th {
+	width: 140px;
+}
+
+.hwbl-echo-row,
+.hwbl-question-row {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	align-items: center;
+	margin-bottom: 8px;
+}
+
+.hwbl-echo-row select,
+.hwbl-echo-row input[type="number"] {
+	width: auto;
+}
+
+.hwbl-echo-row input.widefat {
+	flex: 1;
+	min-width: 200px;
+}
+
+.hwbl-question-row input.widefat {
+	flex: 1;
+}
+
+.hwbl-copyright-preview {
+	background: #f9f9f9;
+	padding: 12px;
+	border: 1px solid #ddd;
+	max-width: 600px;
+}
+
+.hwbl-premium-upsell {
+	font-size: 13px;
+	color: #555;
+}
+
+.hwbl-block-placeholder {
+	text-align: center;
+	padding: 2rem;
+	background: #f0f4f8;
+	border: 1px dashed #1a5276;
+	border-radius: 4px;
+}
+
+.hwbl-block-placeholder .dashicons {
+	font-size: 48px;
+	width: 48px;
+	height: 48px;
+	color: #1a5276;
+}

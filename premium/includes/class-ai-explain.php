@@ -1,0 +1,635 @@
+<?php
+/**
+ * Front-end AI lesson explanations for logged-in users.
+ *
+ * @package The_Hidden_Word_Premium
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals -- Legacy thw_/THW_ identifiers retained for shortcode/option backward compatibility.
+
+
+/**
+ * Class THW_Premium_AI_Explain
+ */
+class THW_Premium_AI_Explain {
+
+	const RATE_LIMIT  = 10;
+	const RATE_WINDOW = 3600;
+
+	/**
+	 * Whether explain UI was rendered on this request (late asset enqueue).
+	 *
+	 * @var bool
+	 */
+	private static $assets_needed = false;
+
+	/**
+	 * Initialize hooks.
+	 */
+	public static function init() {
+		add_action( 'rest_api_init', array( __CLASS__, 'register_routes' ) );
+		add_action( 'hwbl_lesson_render_before_tabs', array( __CLASS__, 'render_controls' ), 8 );
+		add_action( 'wp_footer', array( __CLASS__, 'enqueue_late_assets' ), 5 );
+	}
+
+	/**
+	 * Whether explain assets should load on this request.
+	 *
+	 * @return bool
+	 */
+	public static function needs_assets() {
+		return self::$assets_needed;
+	}
+
+	/**
+	 * Register REST route for AI lesson explanations.
+	 *
+	 * POST /thw/v1/explain generates an explanation for a lesson (or section).
+	 * Requires a logged-in user; cookie authentication supplies the REST nonce.
+	 */
+	public static function register_routes() {
+		register_rest_route(
+			'thw/v1',
+			'/explain',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( __CLASS__, 'rest_explain' ),
+				'permission_callback' => static function () {
+					return current_user_can( 'read' );
+				},
+				'args'                => array(
+					'lesson_id' => array(
+						'type'              => 'integer',
+						'required'          => true,
+						'sanitize_callback' => 'absint',
+					),
+					'scope'     => array(
+						'type'              => 'string',
+						'required'          => false,
+						'default'           => 'all',
+						'sanitize_callback' => 'sanitize_key',
+					),
+					'tradition' => array(
+						'type'              => 'string',
+						'required'          => false,
+						'default'           => '',
+						'sanitize_callback' => 'sanitize_key',
+					),
+				),
+			)
+		);
+	}
+
+	/**
+	 * Parse lesson ID and scope from a REST request.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return array{lesson_id:int, scope:string}
+	 */
+	public static function parse_request_params( $request ) {
+		$params = $request->get_json_params();
+		if ( ! is_array( $params ) || empty( $params ) ) {
+			$params = $request->get_body_params();
+		}
+		if ( ! is_array( $params ) || empty( $params ) ) {
+			$params = $request->get_params();
+		}
+
+		$lesson_id = 0;
+		if ( isset( $params['lesson_id'] ) ) {
+			$lesson_id = absint( $params['lesson_id'] );
+		}
+
+		$scope = isset( $params['scope'] ) ? sanitize_key( (string) $params['scope'] ) : 'all';
+		if ( ! self::is_valid_scope( $scope ) ) {
+			$scope = 'all';
+		}
+
+		$tradition = isset( $params['tradition'] ) ? sanitize_key( (string) $params['tradition'] ) : '';
+
+		return array(
+			'lesson_id' => $lesson_id,
+			'scope'     => $scope,
+			'tradition' => $tradition,
+		);
+	}
+
+	/**
+	 * Whether explain UI and API are available.
+	 *
+	 * @return bool
+	 */
+	public static function is_available() {
+		return thw_premium_ai_frontend_available();
+	}
+
+	/**
+	 * Render explain controls in the lesson header area.
+	 *
+	 * @param int $lesson_id Lesson ID.
+	 */
+	public static function render_controls( $lesson_id ) {
+		if ( ! is_user_logged_in() || ! self::is_available() ) {
+			return;
+		}
+
+		self::$assets_needed = true;
+		?>
+		<div class="thw-ai-explain-controls" data-lesson-id="<?php echo esc_attr( (string) $lesson_id ); ?>">
+			<?php
+			thw_premium_the_tradition_select(
+				array(
+					'id'    => 'thw-ai-tradition-explain-' . (int) $lesson_id,
+					'class' => 'thw-ai-tradition-select thw-ai-explain-tradition',
+				)
+			);
+			?>
+			<label class="screen-reader-text" for="thw-ai-explain-scope-<?php echo esc_attr( (string) $lesson_id ); ?>">
+				<?php esc_html_e( 'Explanation scope', 'hidden-word-bible-lessons' ); ?>
+			</label>
+			<select id="thw-ai-explain-scope-<?php echo esc_attr( (string) $lesson_id ); ?>" class="thw-ai-explain-scope">
+				<option value="all"><?php esc_html_e( 'Whole lesson', 'hidden-word-bible-lessons' ); ?></option>
+				<option value="verse"><?php esc_html_e( 'Verse', 'hidden-word-bible-lessons' ); ?></option>
+				<option value="context"><?php esc_html_e( 'Context', 'hidden-word-bible-lessons' ); ?></option>
+				<option value="narrative"><?php esc_html_e( 'Narrative', 'hidden-word-bible-lessons' ); ?></option>
+				<option value="discussion"><?php esc_html_e( 'Discussion', 'hidden-word-bible-lessons' ); ?></option>
+			</select>
+			<button type="button" class="thw-btn thw-btn-secondary thw-ai-explain-trigger" data-lesson-id="<?php echo esc_attr( (string) $lesson_id ); ?>">
+				<?php esc_html_e( 'Explain this lesson', 'hidden-word-bible-lessons' ); ?>
+			</button>
+		</div>
+		<?php
+		self::render_panel_markup( $lesson_id );
+	}
+
+	/**
+	 * Enqueue explain assets after lesson HTML renders (wp_enqueue_scripts runs too early).
+	 */
+	public static function enqueue_late_assets() {
+		if ( ! self::$assets_needed || ! is_user_logged_in() || ! self::is_available() ) {
+			return;
+		}
+
+		wp_enqueue_style( 'thw-premium' );
+
+		if ( ! wp_script_is( 'thw-ai-explain', 'enqueued' ) ) {
+			wp_enqueue_script( 'thw-ai-explain' );
+		}
+
+		wp_localize_script(
+			'thw-ai-explain',
+			'thwAiExplain',
+			array(
+				'restUrl'            => esc_url_raw( rest_url( 'thw/v1/explain' ) ),
+				'nonce'              => wp_create_nonce( 'wp_rest' ),
+				'loading'            => __( 'Generating explanation…', 'hidden-word-bible-lessons' ),
+				'error'              => __( 'Could not generate an explanation. Please try again.', 'hidden-word-bible-lessons' ),
+				'rateLimit'          => __( 'You have reached the hourly limit for AI explanations. Please try again later.', 'hidden-word-bible-lessons' ),
+				'noPanel'            => __( 'Could not open the explanation panel. Refresh the page and try again.', 'hidden-word-bible-lessons' ),
+				'userTradition'      => thw_premium_user_tradition_enabled(),
+				'traditionStorageKey'=> 'thw_ai_tradition_preset',
+			)
+		);
+	}
+
+	/**
+	 * Render explain output panel beside controls.
+	 *
+	 * @param int $lesson_id Lesson ID.
+	 */
+	private static function render_panel_markup( $lesson_id ) {
+		?>
+		<div
+			id="thw-panel-ai-explain-<?php echo esc_attr( (string) $lesson_id ); ?>"
+			class="thw-ai-explain-panel"
+			role="region"
+			aria-labelledby="thw-ai-explain-heading-<?php echo esc_attr( (string) $lesson_id ); ?>"
+			hidden
+		>
+			<h3 id="thw-ai-explain-heading-<?php echo esc_attr( (string) $lesson_id ); ?>" class="thw-panel-title">
+				<?php esc_html_e( 'AI Explanation', 'hidden-word-bible-lessons' ); ?>
+			</h3>
+			<div class="thw-ai-explain-output" aria-live="polite"></div>
+			<p class="description thw-ai-explain-disclaimer">
+				<?php esc_html_e( 'AI-generated explanation based on your site rules. Always compare with Scripture and trusted teachers.', 'hidden-word-bible-lessons' ); ?>
+			</p>
+		</div>
+		<?php
+	}
+
+	/**
+	 * @deprecated Panel renders with controls via render_panel_markup().
+	 *
+	 * @param int                  $lesson_id Lesson ID.
+	 * @param array<string, mixed> $lesson    Lesson data.
+	 * @param array<string, mixed> $args      Render args.
+	 */
+	public static function render_panel( $lesson_id, $lesson, $args ) {
+		unset( $lesson_id, $lesson, $args );
+	}
+
+	/**
+	 * REST handler for lesson explanations.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function rest_explain( $request ) {
+		if ( ! self::is_available() ) {
+			return new WP_Error( 'thw_ai_disabled', __( 'AI features are not enabled on this site.', 'hidden-word-bible-lessons' ), array( 'status' => 403 ) );
+		}
+
+		$parsed    = self::parse_request_params( $request );
+		$lesson_id = (int) $parsed['lesson_id'];
+		$scope     = $parsed['scope'];
+
+		if ( $lesson_id < 1 ) {
+			return new WP_Error(
+				'thw_invalid_lesson_id',
+				__( 'A valid lesson ID is required.', 'hidden-word-bible-lessons' ),
+				array( 'status' => 400 )
+			);
+		}
+
+		if ( ! self::check_rate_limit( get_current_user_id() ) ) {
+			return new WP_Error( 'thw_ai_rate_limit', __( 'Hourly AI explanation limit reached.', 'hidden-word-bible-lessons' ), array( 'status' => 429 ) );
+		}
+
+		$lesson = HWBL_CPT_Lesson::get_lesson_data( $lesson_id );
+		if ( empty( $lesson['id'] ) ) {
+			return new WP_Error( 'thw_invalid_lesson', __( 'Lesson not found.', 'hidden-word-bible-lessons' ), array( 'status' => 404 ) );
+		}
+
+		$context  = self::build_topic_context( $lesson, $scope );
+		$resolved = thw_premium_resolve_explain_rules_for_request( $parsed['tradition'], $context );
+		$rules    = $resolved['rules'];
+		$preset   = $resolved['preset'];
+		$checklist = ! empty( $resolved['checklist'] ) ? $resolved['checklist'] : $rules;
+
+		if ( is_user_logged_in() && thw_premium_user_tradition_enabled() && 'site' !== $preset ) {
+			thw_premium_set_user_tradition_preset( get_current_user_id(), $preset );
+		}
+
+		$content_hash = self::build_content_hash( $lesson, $scope, $rules, $resolved['digest_hash'] );
+		$cached       = self::get_cached_explanation( $lesson_id, $scope, $content_hash, $preset );
+		if ( null !== $cached ) {
+			return new WP_REST_Response(
+				array(
+					'content'           => $cached['content'],
+					'scope'             => $scope,
+					'cached'            => true,
+					'tradition'         => $preset,
+					'complianceFlagged' => $cached['flagged'],
+				)
+			);
+		}
+
+		$prompt             = self::build_prompt( $lesson, $scope );
+		$system_instruction = thw_premium_build_ai_system_instruction( $rules );
+		$result             = THW_Premium_AI_Client::generate_text( $prompt, $system_instruction );
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+
+		$flagged = false;
+		if ( thw_premium_ai_compliance_check_enabled() ) {
+			$compliance = self::enforce_compliance( $prompt, $system_instruction, $checklist, $result );
+			$result     = $compliance['content'];
+			$flagged    = $compliance['flagged'];
+
+			if ( $flagged && 'block' === thw_premium_get_ai_compliance_failure_action() ) {
+				return new WP_Error(
+					'thw_ai_compliance_failed',
+					__( 'We could not generate an explanation that follows the selected tradition’s guidelines. Please try again, or choose a different scope.', 'hidden-word-bible-lessons' ),
+					array( 'status' => 502 )
+				);
+			}
+		}
+
+		$html = THW_Premium_AI_Client::format_html_response( $result );
+		self::store_cached_explanation( $lesson_id, $scope, $content_hash, $html, $preset, $flagged );
+		self::increment_rate_limit( get_current_user_id() );
+
+		return new WP_REST_Response(
+			array(
+				'content'           => $html,
+				'scope'             => $scope,
+				'cached'            => false,
+				'tradition'         => $preset,
+				'complianceFlagged' => $flagged,
+			)
+		);
+	}
+
+	/**
+	 * Build free-text context used for doctrine topic detection.
+	 *
+	 * @param array<string, mixed> $lesson Lesson data.
+	 * @param string               $scope  Scope slug.
+	 * @return string
+	 */
+	private static function build_topic_context( $lesson, $scope ) {
+		$parts = array(
+			isset( $lesson['reference'] ) ? (string) $lesson['reference'] : '',
+			isset( $lesson['title'] ) ? (string) $lesson['title'] : '',
+			wp_strip_all_tags( (string) ( $lesson['historical_context'] ?? '' ) ),
+			wp_strip_all_tags( (string) ( $lesson['preceding_narrative'] ?? '' ) ),
+			is_array( $lesson['discussion_questions'] ?? null ) ? implode( ' ', $lesson['discussion_questions'] ) : '',
+			(string) $scope,
+		);
+		return implode( "\n", array_filter( array_map( 'trim', $parts ) ) );
+	}
+
+	/**
+	 * Verify a generated explanation against the resolved rules, retrying
+	 * once with a corrective nudge if the first pass is flagged.
+	 *
+	 * If it's still flagged after the retry, we don't withhold the answer —
+	 * we return the best attempt (the retry, since it already tried to
+	 * correct the specific issue) marked as flagged, so the caller can show
+	 * a stronger disclaimer instead of a generic error. This is a backstop
+	 * against clear rule violations, not a guarantee.
+	 *
+	 * @param string $prompt             Original user-content prompt.
+	 * @param string $system_instruction Original system instruction (mandatory rules).
+	 * @param string $rules              Resolved rules text for compliance review.
+	 * @param string $result             First-pass AI response (HTML).
+	 * @return array{content:string, flagged:bool, reason:string}
+	 */
+	private static function enforce_compliance( $prompt, $system_instruction, $rules, $result ) {
+		$check = THW_Premium_AI_Client::check_compliance( $rules, wp_strip_all_tags( $result ) );
+		if ( $check['compliant'] ) {
+			return array(
+				'content' => $result,
+				'flagged' => false,
+				'reason'  => '',
+			);
+		}
+
+		$retry_system = $system_instruction
+			. "\n\nYour previous answer was flagged for this specific issue: {$check['reason']} Revise your answer so it fully complies with the Rules above.";
+		$retry_result = THW_Premium_AI_Client::generate_text( $prompt, $retry_system );
+
+		if ( is_wp_error( $retry_result ) ) {
+			// The retry call itself failed (network/provider error) — fall
+			// back to the first-pass answer, flagged, rather than losing the
+			// user's request entirely.
+			return array(
+				'content' => $result,
+				'flagged' => true,
+				'reason'  => $check['reason'],
+			);
+		}
+
+		$retry_check = THW_Premium_AI_Client::check_compliance( $rules, wp_strip_all_tags( $retry_result ) );
+		if ( $retry_check['compliant'] ) {
+			return array(
+				'content' => $retry_result,
+				'flagged' => false,
+				'reason'  => '',
+			);
+		}
+
+		return array(
+			'content' => $retry_result,
+			'flagged' => true,
+			'reason'  => $retry_check['reason'],
+		);
+	}
+
+	/**
+	 * Valid explanation scopes.
+	 *
+	 * @param string $scope Scope slug.
+	 * @return bool
+	 */
+	public static function is_valid_scope( $scope ) {
+		return in_array( $scope, array( 'all', 'verse', 'context', 'narrative', 'discussion' ), true );
+	}
+
+	/**
+	 * Build the user-content prompt for an AI explanation (lesson content
+	 * only). Tradition/site rules are no longer concatenated in here — they
+	 * go out as a separate system instruction via
+	 * thw_premium_build_ai_system_instruction(), see rest_explain().
+	 *
+	 * @param array<string, mixed> $lesson Lesson data.
+	 * @param string               $scope  Scope slug.
+	 * @return string
+	 */
+	public static function build_prompt( $lesson, $scope ) {
+		$verse_text  = '';
+		$translation = get_option( 'hwbl_active_translation', 'niv' );
+
+		if ( ! empty( $lesson['id'] ) && class_exists( 'HWBL_Verse_Memorize' ) && class_exists( 'HWBL_CPT_Lesson' ) ) {
+			$stored_translation = sanitize_key( (string) HWBL_CPT_Lesson::get_meta_value( (int) $lesson['id'], 'translation' ) );
+			if ( '' !== $stored_translation ) {
+				$translation = $stored_translation;
+				$verse_text    = HWBL_Verse_Memorize::get_stored_verse_text( (int) $lesson['id'], $translation );
+			}
+		}
+
+		if ( '' === $verse_text && class_exists( 'HWBL_Translation_Service' ) ) {
+			$trans_svc  = HWBL_Translation_Service::instance();
+			$verse_text = $trans_svc->get_verse_text(
+				(int) $lesson['book_id'],
+				(int) $lesson['chapter'],
+				(int) $lesson['verse_start'],
+				$translation
+			);
+		}
+
+		$sections = array(
+			'verse'      => $verse_text,
+			'context'    => wp_strip_all_tags( (string) ( $lesson['historical_context'] ?? '' ) ),
+			'narrative'  => wp_strip_all_tags( (string) ( $lesson['preceding_narrative'] ?? '' ) ),
+			'discussion' => self::format_questions_for_prompt( $lesson['discussion_questions'] ?? array() ),
+		);
+
+		$body = "Reference: {$lesson['reference']}\n\n";
+		if ( 'all' === $scope ) {
+			foreach ( $sections as $label => $text ) {
+				if ( '' !== trim( $text ) ) {
+					$body .= ucfirst( $label ) . ":\n{$text}\n\n";
+				}
+			}
+		} elseif ( isset( $sections[ $scope ] ) && '' !== trim( $sections[ $scope ] ) ) {
+			$body .= ucfirst( $scope ) . ":\n{$sections[ $scope ]}\n\n";
+		}
+
+		return 'Explain the following Bible lesson content for a small-group participant. '
+			. "Use HTML paragraphs (<p> tags) only. Do not quote scripture beyond what is provided.\n\n"
+			. $body;
+	}
+
+	/**
+	 * Format discussion questions for the prompt.
+	 *
+	 * @param array<int, string> $questions Questions.
+	 * @return string
+	 */
+	private static function format_questions_for_prompt( $questions ) {
+		if ( ! is_array( $questions ) || empty( $questions ) ) {
+			return '';
+		}
+
+		return implode( "\n", array_map( 'strval', $questions ) );
+	}
+
+	/**
+	 * Build cache hash from lesson content, effective rules, and doctrine digest.
+	 *
+	 * @param array<string, mixed> $lesson      Lesson data.
+	 * @param string               $scope       Scope slug.
+	 * @param string|null          $rules       Optional rules override.
+	 * @param string               $digest_hash Optional doctrine digest hash.
+	 * @return string
+	 */
+	public static function build_content_hash( $lesson, $scope, $rules = null, $digest_hash = '' ) {
+		if ( null === $rules ) {
+			$resolved    = thw_premium_resolve_explain_rules_for_request( '' );
+			$rules       = $resolved['rules'];
+			$digest_hash = $digest_hash ? $digest_hash : (string) $resolved['digest_hash'];
+		}
+		$payload = wp_json_encode(
+			array(
+				'scope'        => $scope,
+				'rules'        => $rules,
+				'digest_hash'  => $digest_hash,
+				'lesson'       => array(
+					'reference'            => $lesson['reference'] ?? '',
+					'translation'          => self::get_lesson_translation_for_cache( $lesson ),
+					'verse_text_snapshot'  => self::get_lesson_verse_snapshot_for_cache( $lesson ),
+					'historical_context'   => $lesson['historical_context'] ?? '',
+					'preceding_narrative'  => $lesson['preceding_narrative'] ?? '',
+					'discussion_questions' => $lesson['discussion_questions'] ?? array(),
+				),
+			)
+		);
+
+		return md5( (string) $payload );
+	}
+
+	/**
+	 * Translation slug stored on custom memorize lesson posts.
+	 *
+	 * @param array<string, mixed> $lesson Lesson data.
+	 * @return string
+	 */
+	private static function get_lesson_translation_for_cache( $lesson ) {
+		if ( empty( $lesson['id'] ) || ! class_exists( 'HWBL_CPT_Lesson' ) ) {
+			return '';
+		}
+
+		return sanitize_key( (string) HWBL_CPT_Lesson::get_meta_value( (int) $lesson['id'], 'translation' ) );
+	}
+
+	/**
+	 * Stored verse text for custom memorize lesson posts.
+	 *
+	 * @param array<string, mixed> $lesson Lesson data.
+	 * @return string
+	 */
+	private static function get_lesson_verse_snapshot_for_cache( $lesson ) {
+		if ( empty( $lesson['id'] ) || ! class_exists( 'HWBL_Verse_Memorize' ) ) {
+			return '';
+		}
+
+		$translation = self::get_lesson_translation_for_cache( $lesson );
+		if ( '' === $translation ) {
+			return '';
+		}
+
+		return HWBL_Verse_Memorize::get_stored_verse_text( (int) $lesson['id'], $translation );
+	}
+
+	/**
+	 * Get cached explanation if hash matches.
+	 *
+	 * @param int    $lesson_id    Lesson ID.
+	 * @param string $scope        Scope slug.
+	 * @param string $content_hash Content hash.
+	 * @param string $preset       Tradition preset slug.
+	 * @return array{content:string, flagged:bool}|null
+	 */
+	private static function get_cached_explanation( $lesson_id, $scope, $content_hash, $preset = 'site' ) {
+		$meta_key = self::get_cache_meta_key( $scope, $preset );
+		$stored   = get_post_meta( $lesson_id, $meta_key, true );
+		if ( ! is_array( $stored ) || empty( $stored['hash'] ) || empty( $stored['content'] ) ) {
+			return null;
+		}
+
+		if ( $stored['hash'] !== $content_hash ) {
+			return null;
+		}
+
+		return array(
+			'content' => (string) $stored['content'],
+			'flagged' => ! empty( $stored['flagged'] ),
+		);
+	}
+
+	/**
+	 * Store cached explanation.
+	 *
+	 * @param int    $lesson_id    Lesson ID.
+	 * @param string $scope        Scope slug.
+	 * @param string $content_hash Content hash.
+	 * @param string $content      HTML content.
+	 * @param string $preset       Tradition preset slug.
+	 * @param bool   $flagged      Whether the compliance check flagged this response.
+	 */
+	private static function store_cached_explanation( $lesson_id, $scope, $content_hash, $content, $preset = 'site', $flagged = false ) {
+		update_post_meta(
+			$lesson_id,
+			self::get_cache_meta_key( $scope, $preset ),
+			array(
+				'hash'    => $content_hash,
+				'content' => $content,
+				'flagged' => (bool) $flagged,
+			)
+		);
+	}
+
+	/**
+	 * Cache meta key for a scope and tradition preset.
+	 *
+	 * @param string $scope  Scope slug.
+	 * @param string $preset Tradition preset slug.
+	 * @return string
+	 */
+	private static function get_cache_meta_key( $scope, $preset = 'site' ) {
+		$preset = sanitize_key( (string) $preset );
+		if ( '' === $preset ) {
+			$preset = 'site';
+		}
+		return '_hwbl_ai_explain_' . sanitize_key( $scope ) . '_' . $preset;
+	}
+
+	/**
+	 * Check user rate limit.
+	 *
+	 * @param int $user_id User ID.
+	 * @return bool
+	 */
+	private static function check_rate_limit( $user_id ) {
+		$key   = 'thw_ai_explain_' . (int) $user_id;
+		$count = (int) get_transient( $key );
+		return $count < self::RATE_LIMIT;
+	}
+
+	/**
+	 * Increment user rate limit counter.
+	 *
+	 * @param int $user_id User ID.
+	 */
+	private static function increment_rate_limit( $user_id ) {
+		$key   = 'thw_ai_explain_' . (int) $user_id;
+		$count = (int) get_transient( $key );
+		set_transient( $key, $count + 1, self::RATE_WINDOW );
+	}
+}
