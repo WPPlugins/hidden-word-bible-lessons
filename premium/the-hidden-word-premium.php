@@ -17,7 +17,7 @@ if ( defined( 'THW_PREMIUM_VERSION' ) ) {
 	return;
 }
 
-define( 'THW_PREMIUM_VERSION', '1.6.7' );
+define( 'THW_PREMIUM_VERSION', '1.6.8' );
 define( 'THW_FREE_MIN_VERSION', '1.4.0' );
 define( 'THW_PREMIUM_FILE', __FILE__ );
 define( 'THW_PREMIUM_DIR', plugin_dir_path( __FILE__ ) );

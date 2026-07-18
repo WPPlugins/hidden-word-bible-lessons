@@ -100,15 +100,80 @@ class THW_Premium_Votd_Explain_Store {
 	}
 
 	/**
-	 * Flush rewrites once after CPT is introduced.
+	 * Flush rewrites when the CPT rewrite version changes or rules are missing.
+	 *
+	 * Pretty permalinks for this CPT 404 when rules were never flushed (common after
+	 * first enabling advanced modules). get_permalink() still returns pretty URLs.
 	 */
 	public static function maybe_flush_rewrites() {
-		$flag = 'thw_votd_explain_rewrite_1';
-		if ( get_option( $flag ) ) {
-			return;
+		$version = defined( 'HWBL_VERSION' ) ? (string) HWBL_VERSION : ( defined( 'THW_PREMIUM_VERSION' ) ? (string) THW_PREMIUM_VERSION : '1' );
+		$flag    = 'thw_votd_explain_rewrite_ver';
+		$stored  = (string) get_option( $flag, '' );
+
+		if ( $stored !== $version || ! self::rewrite_rules_registered() ) {
+			flush_rewrite_rules( false );
+			update_option( $flag, $version, false );
 		}
-		flush_rewrite_rules( false );
-		update_option( $flag, 1, false );
+	}
+
+	/**
+	 * Whether rewrite rules include the VOTD explanation CPT slug.
+	 *
+	 * @return bool
+	 */
+	public static function rewrite_rules_registered() {
+		$rules = get_option( 'rewrite_rules' );
+		if ( ! is_array( $rules ) || array() === $rules ) {
+			return false;
+		}
+
+		foreach ( array_keys( $rules ) as $rule ) {
+			if ( false !== strpos( (string) $rule, 'verse-of-the-day-explanation' ) ) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * Public URL for a saved explanation (ensures CPT rewrites, with ?p= fallback).
+	 *
+	 * @param WP_Post $post Post.
+	 * @return string
+	 */
+	public static function get_public_url( $post ) {
+		if ( ! ( $post instanceof WP_Post ) || (int) $post->ID <= 0 ) {
+			return '';
+		}
+
+		self::maybe_flush_rewrites();
+
+		$url = get_permalink( $post );
+		if ( is_string( $url ) && '' !== $url && ! is_wp_error( $url ) ) {
+			return $url;
+		}
+
+		return add_query_arg(
+			array(
+				'p'         => (int) $post->ID,
+				'post_type' => self::POST_TYPE,
+			),
+			home_url( '/' )
+		);
+	}
+
+	/**
+	 * Whether a stored post has enough explanation body to show (not an empty shell).
+	 *
+	 * @param WP_Post $post Post.
+	 * @return bool
+	 */
+	public static function has_usable_explanation( $post ) {
+		$html = self::get_explanation_html( $post );
+		$text = trim( wp_strip_all_tags( (string) $html ) );
+
+		return strlen( $text ) >= 40;
 	}
 
 	/**
@@ -325,11 +390,11 @@ class THW_Premium_Votd_Explain_Store {
 
 		$map = array();
 		foreach ( $query->posts as $post ) {
-			if ( ! ( $post instanceof WP_Post ) ) {
+			if ( ! ( $post instanceof WP_Post ) || ! self::has_usable_explanation( $post ) ) {
 				continue;
 			}
 			$translation = sanitize_key( (string) get_post_meta( $post->ID, self::META_TRANS, true ) );
-			$url         = get_permalink( $post );
+			$url         = self::get_public_url( $post );
 			if ( '' !== $translation && $url ) {
 				$map[ $translation ] = $url;
 			}
@@ -447,7 +512,7 @@ class THW_Premium_Votd_Explain_Store {
 		}
 
 		$saved = self::find_post_by_day_translation( $day, $translation );
-		if ( $saved instanceof WP_Post ) {
+		if ( $saved instanceof WP_Post && self::has_usable_explanation( $saved ) ) {
 			return $saved;
 		}
 
@@ -456,7 +521,7 @@ class THW_Premium_Votd_Explain_Store {
 			$legacy_traditions = array( 'neutral', 'general' );
 			foreach ( $legacy_traditions as $tradition ) {
 				$saved = self::find_post_by_reference( $reference, $tradition );
-				if ( $saved instanceof WP_Post ) {
+				if ( $saved instanceof WP_Post && self::has_usable_explanation( $saved ) ) {
 					$legacy_trans = sanitize_key( (string) get_post_meta( $saved->ID, self::META_TRANS, true ) );
 					if ( '' === $legacy_trans || $legacy_trans === $translation ) {
 						return $saved;
@@ -486,7 +551,7 @@ class THW_Premium_Votd_Explain_Store {
 		$verse     = isset( $payload['text'] ) ? (string) $payload['text'] : '';
 
 		$existing = self::find_post_by_day_translation( $day, $translation );
-		if ( $existing instanceof WP_Post ) {
+		if ( $existing instanceof WP_Post && self::has_usable_explanation( $existing ) ) {
 			return $existing;
 		}
 
@@ -525,18 +590,22 @@ class THW_Premium_Votd_Explain_Store {
 		$content .= '<div class="thw-votd-explain__body thw-votd-explain-output">' . wp_kses_post( $html ) . '</div>';
 
 		$slug_base = 'votd-' . $day . '-' . $translation;
-
-		$post_id = wp_insert_post(
-			array(
-				'post_type'    => self::POST_TYPE,
-				'post_status'  => 'publish',
-				'post_title'   => $title,
-				'post_content' => $content,
-				'post_author'  => get_current_user_id() ? get_current_user_id() : 1,
-				'post_name'    => sanitize_title( $slug_base ),
-			),
-			true
+		$post_data = array(
+			'post_type'    => self::POST_TYPE,
+			'post_status'  => 'publish',
+			'post_title'   => $title,
+			'post_content' => $content,
+			'post_author'  => get_current_user_id() ? get_current_user_id() : 1,
+			'post_name'    => sanitize_title( $slug_base ),
 		);
+
+		// Reuse an empty/broken shell for the same day+translation instead of colliding on slug.
+		if ( $existing instanceof WP_Post ) {
+			$post_data['ID'] = (int) $existing->ID;
+			$post_id         = wp_update_post( $post_data, true );
+		} else {
+			$post_id = wp_insert_post( $post_data, true );
+		}
 
 		if ( is_wp_error( $post_id ) || ! $post_id ) {
 			return null;
@@ -547,6 +616,9 @@ class THW_Premium_Votd_Explain_Store {
 		update_post_meta( $post_id, self::META_TRANS, $translation );
 		update_post_meta( $post_id, self::META_REF, $reference );
 		update_post_meta( $post_id, self::META_FLAG, $flagged ? 1 : 0 );
+
+		// Pretty permalinks 404 until CPT rewrite rules exist — flush now if needed.
+		self::maybe_flush_rewrites();
 
 		$post = get_post( $post_id );
 		return $post instanceof WP_Post ? $post : null;

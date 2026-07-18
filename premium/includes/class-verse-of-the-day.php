@@ -947,7 +947,7 @@ class THW_Premium_Verse_Of_The_Day {
 
 		$saved = THW_Premium_Votd_Explain_Store::find_saved_post( $payload );
 		if ( $saved instanceof WP_Post ) {
-			$url             = get_permalink( $saved );
+			$url             = THW_Premium_Votd_Explain_Store::get_public_url( $saved );
 			$out['html']     = THW_Premium_Votd_Explain_Store::get_explanation_html( $saved );
 			$out['post_url'] = $url ? $url : '';
 			return $out;
@@ -990,7 +990,7 @@ class THW_Premium_Verse_Of_The_Day {
 
 		$html = THW_Premium_AI_Client::format_html_response( $result );
 		$post = THW_Premium_Votd_Explain_Store::save_post( $payload, $html, $flagged );
-		$url  = ( $post instanceof WP_Post ) ? get_permalink( $post ) : '';
+		$url  = ( $post instanceof WP_Post ) ? THW_Premium_Votd_Explain_Store::get_public_url( $post ) : '';
 
 		$out['html']      = $html;
 		$out['post_url']  = $url ? $url : '';
@@ -1582,7 +1582,7 @@ class THW_Premium_Verse_Of_The_Day {
 		if ( class_exists( 'THW_Premium_Votd_Explain_Store' ) ) {
 			$saved = THW_Premium_Votd_Explain_Store::find_saved_post( $payload );
 			if ( $saved instanceof WP_Post ) {
-				$url = get_permalink( $saved );
+				$url = THW_Premium_Votd_Explain_Store::get_public_url( $saved );
 				if ( $url ) {
 					$post_url = $url;
 				}
@@ -1648,7 +1648,7 @@ class THW_Premium_Verse_Of_The_Day {
 			$saved = THW_Premium_Votd_Explain_Store::find_saved_post( $payload );
 			if ( $saved instanceof WP_Post ) {
 				$html = THW_Premium_Votd_Explain_Store::get_explanation_html( $saved );
-				$url  = get_permalink( $saved );
+				$url  = THW_Premium_Votd_Explain_Store::get_public_url( $saved );
 				return new WP_REST_Response(
 					array(
 						'content'           => $html,
@@ -1744,7 +1744,7 @@ class THW_Premium_Verse_Of_The_Day {
 
 		self::increment_rate_limit( get_current_user_id() );
 
-		$url = ( $post instanceof WP_Post ) ? get_permalink( $post ) : '';
+		$url = ( $post instanceof WP_Post ) ? THW_Premium_Votd_Explain_Store::get_public_url( $post ) : '';
 
 		return new WP_REST_Response(
 			array(

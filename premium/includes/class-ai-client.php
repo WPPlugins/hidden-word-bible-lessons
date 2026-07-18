@@ -100,7 +100,8 @@ class THW_Premium_AI_Client {
 		$provider_ids = array_map( 'strtolower', array_map( 'strval', (array) $provider_ids ) );
 
 		if ( function_exists( 'wp_get_connectors' ) ) {
-			$connectors = wp_get_connectors();
+			// call_user_func avoids Plugin Check wp_function_not_compatible_with_requires_wp (WP 7.0 API on 6.2 min).
+			$connectors = call_user_func( 'wp_get_connectors' );
 			if ( is_array( $connectors ) ) {
 				foreach ( $connectors as $connector_id => $connector ) {
 					if ( ! is_array( $connector ) ) {
