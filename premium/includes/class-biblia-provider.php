@@ -44,8 +44,33 @@ class THW_Premium_Biblia implements HWBL_Translation_Provider {
 	public static function init() {
 		add_filter( 'hwbl_translation_providers', array( __CLASS__, 'register_provider' ) );
 		add_filter( 'hwbl_supported_translations', array( __CLASS__, 'add_translations' ) );
+		add_filter( 'hwbl_get_verse_text', array( __CLASS__, 'filter_verse_text' ), 10, 5 );
 		add_filter( 'hwbl_render_copyright', array( __CLASS__, 'render_copyright' ), 10, 2 );
 		add_action( 'update_option_thw_biblia_api_key', array( __CLASS__, 'clear_accessibility_cache' ) );
+	}
+
+	/**
+	 * Fill empty verse text via Biblia when earlier providers miss (e.g. NIV outside curriculum).
+	 *
+	 * @param string|null $text        Existing text.
+	 * @param int         $book_id     Book ID.
+	 * @param int         $chapter     Chapter.
+	 * @param int         $verse       Verse.
+	 * @param string      $translation Translation slug.
+	 * @return string|null
+	 */
+	public static function filter_verse_text( $text, $book_id, $chapter, $verse, $translation ) {
+		if ( $text ) {
+			return $text;
+		}
+
+		if ( ! self::is_available() ) {
+			return $text;
+		}
+
+		$instance = new self();
+		$fetched  = $instance->get_verse( $book_id, $chapter, $verse, $translation );
+		return $fetched ? $fetched : $text;
 	}
 
 	/**
@@ -556,7 +581,39 @@ class THW_Premium_Biblia implements HWBL_Translation_Provider {
 	}
 
 	/**
-	 * Search Bible text via Biblia.com.
+	 * Ordered Biblia translation slugs to try for text search.
+	 *
+	 * Hello AO–only prefs (e.g. BSB) are not searchable via Biblia, so we fall
+	 * back to overlapping or public-domain Biblia texts.
+	 *
+	 * @param string $translation Requested translation slug.
+	 * @return array<int, string>
+	 */
+	public static function get_search_translation_candidates( $translation ) {
+		$translation = strtolower( sanitize_key( (string) $translation ) );
+		$aliases     = array(
+			'dby' => 'darby',
+		);
+		if ( isset( $aliases[ $translation ] ) ) {
+			$translation = $aliases[ $translation ];
+		}
+
+		$fallbacks = array( 'kjv', 'asv', 'ylt', 'leb', 'darby', 'esv', 'nlt', 'niv', 'nasb', 'nkjv', 'csb' );
+		$ordered   = array();
+		if ( $translation && isset( self::$bible_ids[ $translation ] ) ) {
+			$ordered[] = $translation;
+		}
+		foreach ( $fallbacks as $slug ) {
+			if ( ! in_array( $slug, $ordered, true ) && isset( self::$bible_ids[ $slug ] ) ) {
+				$ordered[] = $slug;
+			}
+		}
+
+		return $ordered;
+	}
+
+	/**
+	 * Search Bible text via Biblia.com (results only).
 	 *
 	 * @param string $translation Translation slug.
 	 * @param string $query       Search query.
@@ -564,64 +621,187 @@ class THW_Premium_Biblia implements HWBL_Translation_Provider {
 	 * @return array<int, array<string, mixed>>
 	 */
 	public static function search_bible( $translation, $query, $limit = 12 ) {
-		$api_key     = self::get_api_key();
-		$translation = strtolower( sanitize_key( (string) $translation ) );
-		$query       = trim( (string) $query );
-		$limit       = max( 1, min( 25, (int) $limit ) );
+		$payload = self::search_bible_detailed( $translation, $query, $limit );
+		return isset( $payload['results'] ) && is_array( $payload['results'] ) ? $payload['results'] : array();
+	}
 
-		if ( ! $api_key || ! isset( self::$bible_ids[ $translation ] ) || '' === $query ) {
-			return array();
+	/**
+	 * Search Bible text via Biblia.com with fallback metadata.
+	 *
+	 * @param string $translation Translation slug.
+	 * @param string $query       Search query.
+	 * @param int    $limit       Max results.
+	 * @return array{results:array<int,array<string,mixed>>,translation:string,error:string}
+	 */
+	public static function search_bible_detailed( $translation, $query, $limit = 12 ) {
+		$api_key = self::get_api_key();
+		if ( class_exists( 'HWBL_Bible_Text_Search' ) ) {
+			$query = HWBL_Bible_Text_Search::normalize_query( $query );
+		} else {
+			$query = trim( (string) $query );
+		}
+		$limit = max( 1, min( 25, (int) $limit ) );
+		$empty = array(
+			'results'     => array(),
+			'translation' => '',
+			'error'       => '',
+		);
+
+		if ( ! $api_key || '' === $query ) {
+			$empty['error'] = 'search_unavailable';
+			return $empty;
 		}
 
-		$cache_key = 'hwbl_biblia_search_' . md5( $translation . '|' . strtolower( $query ) . '|' . $limit );
+		$candidates = self::get_search_translation_candidates( $translation );
+		if ( empty( $candidates ) ) {
+			$empty['error'] = 'search_unavailable';
+			return $empty;
+		}
+
+		$cache_key = 'hwbl_biblia_search_v3_' . md5( implode( ',', $candidates ) . '|' . strtolower( $query ) . '|' . $limit );
 		$cached    = get_transient( $cache_key );
-		if ( is_array( $cached ) ) {
+		if ( is_array( $cached ) && isset( $cached['results'] ) && ! empty( $cached['results'] ) ) {
 			return $cached;
 		}
 
-		$bible_id = self::$bible_ids[ $translation ];
-		$url      = add_query_arg(
-			array(
-				'query'   => $query,
-				'mode'    => 'verse',
-				'limit'   => $limit,
-				'preview' => 'text',
-				'key'     => $api_key,
-			),
-			self::API_BASE . 'bible/search/' . rawurlencode( $bible_id )
-		);
+		$last_error     = 'search_failed';
+		$empty_success  = null;
+		foreach ( $candidates as $slug ) {
+			foreach ( array( 'verse', 'fuzzy' ) as $mode ) {
+				$attempt = self::request_bible_search( $slug, $query, $limit, $mode );
+				if ( ! empty( $attempt['error'] ) ) {
+					$last_error = (string) $attempt['error'];
+					continue;
+				}
 
-		$response = wp_remote_get( $url, array( 'timeout' => 15 ) );
-		if ( is_wp_error( $response ) || ! HWBL_Http_Utils::response_ok( $response ) ) {
+				$results = isset( $attempt['results'] ) ? $attempt['results'] : array();
+				$payload = array(
+					'results'     => $results,
+					'translation' => $slug,
+					'error'       => '',
+				);
+
+				if ( ! empty( $results ) ) {
+					set_transient( $cache_key, $payload, HOUR_IN_SECONDS );
+					return $payload;
+				}
+
+				if ( null === $empty_success ) {
+					$empty_success = $payload;
+				}
+			}
+		}
+
+		if ( is_array( $empty_success ) ) {
+			return $empty_success;
+		}
+
+		$empty['error'] = $last_error;
+		return $empty;
+	}
+
+	/**
+	 * Biblia bible IDs to try for a site translation slug.
+	 *
+	 * @param string $translation Translation slug.
+	 * @return array<int, string>
+	 */
+	private static function get_bible_ids_for_search( $translation ) {
+		$translation = strtolower( sanitize_key( (string) $translation ) );
+		if ( ! isset( self::$bible_ids[ $translation ] ) ) {
 			return array();
 		}
 
-		$body = json_decode( wp_remote_retrieve_body( $response ), true );
-		if ( empty( $body['results'] ) || ! is_array( $body['results'] ) ) {
-			return array();
+		$ids = array( self::$bible_ids[ $translation ] );
+		// Docs list both KJV and KJV1900; try both when searching KJV.
+		if ( 'kjv' === $translation ) {
+			$ids[] = 'KJV';
+			$ids[] = 'KJV1900';
+		}
+		return array_values( array_unique( $ids ) );
+	}
+
+	/**
+	 * Run one Biblia search request for a translation slug.
+	 *
+	 * @param string $translation Translation slug in $bible_ids.
+	 * @param string $query       Search query.
+	 * @param int    $limit       Max results.
+	 * @param string $mode        verse|fuzzy.
+	 * @return array{results?:array<int,array<string,mixed>>,error?:string}
+	 */
+	private static function request_bible_search( $translation, $query, $limit, $mode = 'verse' ) {
+		$translation = strtolower( sanitize_key( (string) $translation ) );
+		$bible_ids   = self::get_bible_ids_for_search( $translation );
+		if ( empty( $bible_ids ) ) {
+			return array( 'error' => 'invalid_translation' );
 		}
 
-		$results = array();
-		foreach ( $body['results'] as $row ) {
-			if ( empty( $row['passage'] ) ) {
-				continue;
-			}
-			$parsed = self::parse_reader_reference( (string) $row['passage'] );
-			if ( ! $parsed || empty( $parsed['book_id'] ) ) {
-				continue;
-			}
-			$results[] = array(
-				'passage'   => (string) $row['passage'],
-				'preview'   => isset( $row['preview'] ) ? (string) $row['preview'] : '',
-				'book_id'   => (int) $parsed['book_id'],
-				'chapter'   => (int) $parsed['chapter'],
-				'verse'     => (int) $parsed['verse'],
-				'verse_end' => (int) $parsed['verse_end'],
+		$mode        = in_array( $mode, array( 'verse', 'fuzzy' ), true ) ? $mode : 'verse';
+		$last_error  = 'search_failed';
+		$empty_ok    = null;
+
+		foreach ( $bible_ids as $bible_id ) {
+			$url = add_query_arg(
+				array(
+					'query'   => $query,
+					'mode'    => $mode,
+					'limit'   => $limit,
+					'preview' => 'text',
+					'key'     => self::get_api_key(),
+				),
+				self::API_BASE . 'bible/search/' . rawurlencode( $bible_id )
 			);
+
+			$response = wp_remote_get( $url, array( 'timeout' => 15 ) );
+			if ( is_wp_error( $response ) || ! HWBL_Http_Utils::response_ok( $response ) ) {
+				$last_error = 'search_failed';
+				continue;
+			}
+
+			$body = json_decode( wp_remote_retrieve_body( $response ), true );
+			if ( ! is_array( $body ) ) {
+				$last_error = 'search_failed';
+				continue;
+			}
+
+			$rows    = isset( $body['results'] ) && is_array( $body['results'] ) ? $body['results'] : array();
+			$results = array();
+			foreach ( $rows as $row ) {
+				if ( empty( $row['passage'] ) ) {
+					continue;
+				}
+				$passage = (string) $row['passage'];
+				$parsed  = class_exists( 'HWBL_Books' ) ? HWBL_Books::parse_reference( $passage ) : null;
+				if ( ( ! $parsed || empty( $parsed['book_id'] ) ) && method_exists( __CLASS__, 'parse_reader_reference' ) ) {
+					$parsed = self::parse_reader_reference( $passage );
+				}
+				if ( ! $parsed || empty( $parsed['book_id'] ) ) {
+					continue;
+				}
+				$results[] = array(
+					'passage'   => $passage,
+					'preview'   => isset( $row['preview'] ) ? (string) $row['preview'] : '',
+					'book_id'   => (int) $parsed['book_id'],
+					'chapter'   => (int) $parsed['chapter'],
+					'verse'     => isset( $parsed['verse'] ) ? (int) $parsed['verse'] : 0,
+					'verse_end' => isset( $parsed['verse_end'] ) ? (int) $parsed['verse_end'] : 0,
+				);
+			}
+
+			if ( ! empty( $results ) ) {
+				return array( 'results' => $results );
+			}
+
+			if ( null === $empty_ok ) {
+				$empty_ok = array( 'results' => array() );
+			}
 		}
 
-		set_transient( $cache_key, $results, HOUR_IN_SECONDS );
+		if ( is_array( $empty_ok ) ) {
+			return $empty_ok;
+		}
 
-		return $results;
+		return array( 'error' => $last_error );
 	}
 }

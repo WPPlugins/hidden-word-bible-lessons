@@ -633,18 +633,45 @@ class THW_Premium_API_Bible implements HWBL_Translation_Provider {
 			);
 		}
 
-		$trans_svc = HWBL_Translation_Service::instance();
-		$text      = $trans_svc->get_verse_by_week( $lesson['week_number'], $translation );
+		$trans_svc   = HWBL_Translation_Service::instance();
+		$book_id     = isset( $lesson['book_id'] ) ? (int) $lesson['book_id'] : 0;
+		$chapter     = isset( $lesson['chapter'] ) ? (int) $lesson['chapter'] : 0;
+		$verse_start = isset( $lesson['verse_start'] ) ? (int) $lesson['verse_start'] : 0;
+		$verse_end   = isset( $lesson['verse_end'] ) ? (int) $lesson['verse_end'] : 0;
+		if ( $verse_end < 1 ) {
+			$verse_end = $verse_start;
+		}
 
-		if ( ! $text ) {
-			$text = $trans_svc->get_verse_text( $lesson['book_id'], $lesson['chapter'], $lesson['verse_start'], $translation );
+		$text             = '';
+		$resolved_slug    = $translation;
+		// Prefer full verse range from coordinates so multi-verse lessons are complete.
+		if ( $book_id && $chapter && $verse_start && class_exists( 'HWBL_Verse_Memorize' ) ) {
+			$resolved      = HWBL_Verse_Memorize::resolve_verse_text(
+				$book_id,
+				$chapter,
+				$verse_start,
+				$verse_end,
+				$translation
+			);
+			$text          = isset( $resolved['text'] ) ? (string) $resolved['text'] : '';
+			$resolved_slug = ! empty( $resolved['translation'] ) ? (string) $resolved['translation'] : $translation;
+		}
+
+		if ( '' === trim( $text ) && ! empty( $lesson['week_number'] ) ) {
+			$text = (string) $trans_svc->get_verse_by_week( (int) $lesson['week_number'], $translation );
+			$resolved_slug = $translation;
+		}
+
+		if ( '' === trim( $text ) && $book_id && $chapter && $verse_start ) {
+			$text = (string) $trans_svc->get_verse_text( $book_id, $chapter, $verse_start, $translation );
+			$resolved_slug = $translation;
 		}
 
 		return new WP_REST_Response(
 			array(
 				'text'        => $text,
-				'translation' => $translation,
-				'copyright'   => $trans_svc->render_copyright( $translation ),
+				'translation' => $resolved_slug,
+				'copyright'   => $trans_svc->render_copyright( $resolved_slug ),
 			)
 		);
 	}

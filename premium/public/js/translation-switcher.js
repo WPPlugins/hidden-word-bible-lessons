@@ -4,6 +4,26 @@
 (function () {
 	'use strict';
 
+	function applyGuestPreferredTranslation() {
+		var prefs = window.hwblUserPreferences;
+		if (!prefs || (prefs.isLoggedIn && prefs.isLoggedIn())) {
+			return;
+		}
+		var stored = prefs.getPreferredTranslation ? prefs.getPreferredTranslation() : '';
+		if (!stored) {
+			return;
+		}
+		document.querySelectorAll('.thw-translation-select').forEach(function (select) {
+			if (select.value === stored) {
+				return;
+			}
+			if (prefs.applyTranslationToSelect && prefs.applyTranslationToSelect(select, stored)) {
+				// Trigger verse refresh when guest storage differs from server-rendered default.
+				select.dispatchEvent(new Event('change', { bubbles: true }));
+			}
+		});
+	}
+
 	document.addEventListener('change', function (e) {
 		var select = e.target.closest('.thw-translation-select');
 		if (!select) {
@@ -20,6 +40,11 @@
 
 		if (!window.thwPremium || !lessonId) {
 			return;
+		}
+
+		var prefs = window.hwblUserPreferences;
+		if (prefs && prefs.saveTranslation) {
+			prefs.saveTranslation(translation);
 		}
 
 		fetch(window.thwPremium.restUrl + 'verse?lesson_id=' + lessonId + '&translation=' + encodeURIComponent(translation), {
@@ -48,4 +73,6 @@
 				}
 			});
 	});
+
+	document.addEventListener('DOMContentLoaded', applyGuestPreferredTranslation);
 })();

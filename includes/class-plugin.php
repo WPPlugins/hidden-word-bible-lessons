@@ -30,10 +30,19 @@ class HWBL_Plugin {
 		new HWBL_Lesson_Meta();
 		new HWBL_Settings();
 		new HWBL_Scheduler();
+		HWBL_Local_Bible_Importer::init();
+		HWBL_Local_Bible_Provider::init();
 		HWBL_Bible_Reader::init();
+		HWBL_User_Preferences::init();
 		HWBL_Verse_Memorize::init();
 		HWBL_Memorization_SRS::init();
 		HWBL_REST_Namespace_Bridge::init();
+		HWBL_App_Config::init();
+		HWBL_Church_Network::init();
+		HWBL_App_Connect::init();
+		HWBL_Community_Safety::init();
+		HWBL_Account::init();
+		HWBL_Email_Verification::init();
 		new HWBL_Translation_Service();
 		new HWBL_Shortcodes();
 		new HWBL_Blocks();
@@ -42,6 +51,7 @@ class HWBL_Plugin {
 
 		if ( is_admin() ) {
 			new HWBL_Admin();
+			new HWBL_Local_Bibles_Admin();
 		}
 
 		$this->init_engagement_modules();
@@ -113,6 +123,18 @@ class HWBL_Plugin {
 		}
 
 		$legacy = 'the-hidden-word-premium/the-hidden-word-premium.php';
+		$just_deactivated = (bool) get_transient( 'hwbl_legacy_premium_deactivated' );
+		if ( $just_deactivated ) {
+			delete_transient( 'hwbl_legacy_premium_deactivated' );
+			echo '<div class="notice notice-warning is-dismissible"><p>';
+			echo esc_html__(
+				'Hidden Word Bible Lessons already includes former Premium features, so the separate “The Hidden Word Premium” plugin was deactivated. You can delete it from the Plugins screen.',
+				'hidden-word-bible-lessons'
+			);
+			echo '</p></div>';
+			return;
+		}
+
 		if ( ! is_plugin_active( $legacy ) ) {
 			return;
 		}

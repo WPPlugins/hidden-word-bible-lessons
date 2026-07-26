@@ -94,6 +94,55 @@ class THW_Premium_AI_Ask {
 				),
 			)
 		);
+
+		register_rest_route(
+			'thw/v1',
+			'/ai-config',
+			array(
+				'methods'             => 'GET',
+				'callback'            => array( __CLASS__, 'rest_ai_config' ),
+				/*
+				 * Public on purpose: the companion app needs to know whether the
+				 * tradition picker is enabled before (and without) mutating prefs.
+				 */
+				'permission_callback' => '__return_true',
+			)
+		);
+	}
+
+	/**
+	 * REST: front-end AI config for the companion app and shortcodes.
+	 *
+	 * @return WP_REST_Response
+	 */
+	public static function rest_ai_config() {
+		$user_tradition = thw_premium_user_tradition_enabled();
+		$tradition      = '';
+		$traditions     = array();
+
+		if ( $user_tradition ) {
+			$traditions = thw_premium_get_tradition_preset_choices( true );
+			if ( is_user_logged_in() ) {
+				$tradition = thw_premium_get_user_tradition_preset();
+			} else {
+				$tradition = thw_premium_get_site_default_tradition_preset();
+			}
+		}
+
+		$show_tradition = thw_premium_show_tradition_select();
+
+		return new WP_REST_Response(
+			array(
+				'userTradition'       => $show_tradition,
+				'tradition'           => $tradition,
+				'traditions'          => $traditions,
+				'showTraditionPicker' => $show_tradition,
+				'askAudience'         => thw_premium_get_ai_ask_audience(),
+				'studyAudience'       => function_exists( 'thw_premium_get_ai_study_audience' )
+					? thw_premium_get_ai_study_audience()
+					: 'logged_in',
+			)
+		);
 	}
 
 	/**
@@ -167,6 +216,7 @@ class THW_Premium_AI_Ask {
 
 		$question  = isset( $params['question'] ) ? sanitize_textarea_field( (string) $params['question'] ) : '';
 		$tradition = isset( $params['tradition'] ) ? sanitize_key( (string) $params['tradition'] ) : '';
+		$history   = self::sanitize_ask_history( isset( $params['history'] ) ? $params['history'] : array() );
 
 		if ( '' === trim( $question ) ) {
 			return new WP_Error( 'thw_missing_question', __( 'Please enter a question.', 'hidden-word-bible-lessons' ), array( 'status' => 400 ) );
@@ -225,8 +275,9 @@ class THW_Premium_AI_Ask {
 		$compliance_rules   = "Tradition checklist:\n{$checklist}\n\nAsk a Question rules:\n{$ask_rules}";
 		$system_instruction = thw_premium_build_ai_system_instruction( $combined_rules );
 
-		$cache_key = 'thw_ai_ask_' . md5( 'v2|' . $question . '|' . $preset . '|' . $resolved['digest_hash'] . '|' . $ask_rules );
-		$cached    = get_transient( $cache_key );
+		$history_digest = $history ? md5( wp_json_encode( $history ) ) : '';
+		$cache_key      = 'thw_ai_ask_' . md5( 'v3|' . $question . '|' . $preset . '|' . $resolved['digest_hash'] . '|' . $ask_rules . '|' . $history_digest );
+		$cached         = get_transient( $cache_key );
 		if ( is_array( $cached ) && ! empty( $cached['content'] ) ) {
 			$response = array(
 				'content'           => (string) $cached['content'],
@@ -249,7 +300,7 @@ class THW_Premium_AI_Ask {
 			$citation_hint = ' If the Rules have no Cited references block, do not invent confession citations.';
 		}
 
-		$prompt = self::build_prompt( $question, $resolved, $citation_hint );
+		$prompt = self::build_prompt( $question, $resolved, $citation_hint, $history );
 
 		$result = THW_Premium_AI_Client::generate_text( $prompt, $system_instruction );
 		if ( is_wp_error( $result ) ) {
@@ -329,14 +380,51 @@ class THW_Premium_AI_Ask {
 	}
 
 	/**
+	 * Sanitize optional prior conversation turns for follow-up context.
+	 *
+	 * @param mixed $raw Raw history from the request.
+	 * @return array<int, array{question:string,answer:string}>
+	 */
+	public static function sanitize_ask_history( $raw ) {
+		if ( ! is_array( $raw ) ) {
+			return array();
+		}
+
+		$clean = array();
+		foreach ( array_slice( $raw, -4 ) as $turn ) {
+			if ( ! is_array( $turn ) ) {
+				continue;
+			}
+			$q = isset( $turn['question'] ) ? sanitize_textarea_field( (string) $turn['question'] ) : '';
+			$a = isset( $turn['answer'] ) ? sanitize_textarea_field( (string) $turn['answer'] ) : '';
+			if ( '' === trim( $q ) || '' === trim( $a ) ) {
+				continue;
+			}
+			if ( strlen( $q ) > 2000 ) {
+				$q = substr( $q, 0, 2000 );
+			}
+			if ( strlen( $a ) > 2500 ) {
+				$a = substr( $a, 0, 2500 );
+			}
+			$clean[] = array(
+				'question' => $q,
+				'answer'   => $a,
+			);
+		}
+
+		return $clean;
+	}
+
+	/**
 	 * Build the Ask user prompt (tradition already selected is named explicitly).
 	 *
 	 * @param string               $question      Visitor question.
 	 * @param array<string, mixed> $resolved      Resolve payload from thw_premium_resolve_explain_rules_for_request().
 	 * @param string               $citation_hint Citation guardrail sentence(s).
+	 * @param array<int, array{question:string,answer:string}> $history Prior turns (optional).
 	 * @return string
 	 */
-	public static function build_prompt( $question, $resolved, $citation_hint = '' ) {
+	public static function build_prompt( $question, $resolved, $citation_hint = '', $history = array() ) {
 		$preset = isset( $resolved['preset'] ) ? sanitize_key( (string) $resolved['preset'] ) : '';
 		$label  = self::tradition_label_from_resolved( $resolved );
 
@@ -351,12 +439,23 @@ class THW_Premium_AI_Ask {
 			$tradition_block = "If Church policy rules are present for a subject, follow those church rules over any conflicting general guidance for that subject.\n\n";
 		}
 
+		$history_block = '';
+		if ( is_array( $history ) && ! empty( $history ) ) {
+			$history_block = "Prior conversation (for context only; answer the latest user question):\n";
+			foreach ( $history as $turn ) {
+				$history_block .= 'User: ' . (string) $turn['question'] . "\n";
+				$history_block .= 'Assistant: ' . (string) $turn['answer'] . "\n\n";
+			}
+		}
+
 		return $tradition_block
+			. $history_block
 			. "User question:\n{$question}\n\n"
 			. 'Answer this Bible / faith question for a church website visitor. '
 			. 'Use HTML paragraphs (<p> tags) only. Be pastoral, clear, and concise (typically 2–5 short paragraphs). '
 			. 'Stay within Scripture and the tradition rules. When a doctrinal gate matches, state the tradition stance clearly. '
 			. 'Do not invent verse quotations; you may name references. '
+			. 'If prior conversation is present, treat this as a follow-up and stay consistent with it. '
 			. 'Encourage consulting trusted pastors/teachers for sensitive personal situations. '
 			. 'AI is not a substitute for pastoral counseling.'
 			. $citation_hint;

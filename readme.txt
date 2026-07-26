@@ -4,11 +4,11 @@ Tags: bible, scripture, discipleship, memorization, verse of the day
 Requires at least: 6.2
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 2.0.2
+Stable tag: 2.1.0
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
-A Bible discipleship plugin with 500 NIV verses, memorization, Bible reader, digests, AI study tools (BYOK), and multi-translation APIs — all free.
+Bible discipleship with 500 NIV lessons, memorization, Bible reader, local public-domain Bibles, digests, and BYOK AI — all free.
 
 == Description ==
 
@@ -24,11 +24,14 @@ Hidden Word Bible Lessons helps your church or ministry teach Scripture through 
 
 * 500-verse curated NIV curriculum (Biblica fair-use maximum)
 * King James Version and World English Bible (public domain) included
+* **Local Bibles** — download free public-domain translations (English, Spanish, French, German, Chinese, and more, including Catholic/Orthodox-scope texts) into your site database for offline reading and search
 * Spaced-repetition memorization (SM-2), practice modes, and review queue
 * Bible chapter reader with Hello AO audio (no API key)
 * Optional BYOK: API.Bible, Biblia.com, YouVersion Platform, OpenAI / Claude (or WP AI Connectors)
+* Licensed translation safety: NIV/ESV/NLT and similar wording is not embedded into AI prompts (display-only via API)
 * Verse of the Day, email digests, progress tracking, PDF leader guides
 * Custom scheduling, cohorts, study finder, and ask-a-question tools
+* Companion app support (church directory, app connect, account deletion)
 * Gutenberg blocks and shortcodes; lesson catalog at `/bible-lesson/`
 
 = Shortcodes =
@@ -49,12 +52,14 @@ The bundled NIV text is provided under Biblica's gratis use guidelines for non-c
 
 == External Services ==
 
-Bundled NIV/KJV/WEB text is stored locally. Optional services are used only when a site administrator enables them and supplies keys (or uses WordPress AI Connectors):
+Bundled NIV/KJV/WEB text is stored locally. All other external calls are optional and only happen when a site administrator explicitly enables a feature, supplies keys, or starts an import:
 
 * Hello AO — free Bible text/audio API (no key)
 * API.Bible, Biblia.com, YouVersion Platform — optional translation providers (BYOK)
 * bible.com — Verse of the Day reference/image (when VOTD is enabled)
 * OpenAI or Anthropic — optional AI explain/study/ask (BYOK or Connectors)
+* BibleSuperSearch.com, eBible.org, BereanBible.com, theWord module archives (theword-modules.com), and the scrollmapper/bible_databases GitHub repository — used only when an administrator uses the built-in Local Bible Importer (Bible Lessons → Local Bibles) to download an additional public-domain translation
+* GitHub (raw.githubusercontent.com, api.github.com) — used only when an administrator browses or installs a shared "Explain Pack" from the optional community catalog, or publishes/updates their own pack
 
 No license phone-home. No paid feature gates.
 
@@ -65,7 +70,8 @@ No license phone-home. No paid feature gates.
 3. Go to **Hidden Word Bible Lessons** in the admin menu — 500 lessons seed in the background. A **Today's Lesson** demo page is created on first activation.
 4. Add `[hwbl_lesson]` to any page or use the **Bible Lesson** Gutenberg block
 5. Configure schedule and translation under **Settings**; API keys and digests under **Advanced**
-6. If you previously used the separate Premium add-on, deactivate and delete that plugin
+6. Optional: download public-domain Bibles under **Bible Lessons → Local Bibles**
+7. If you previously used the separate Premium add-on, deactivate and delete that plugin
 
 == Frequently Asked Questions ==
 
@@ -76,6 +82,10 @@ No license phone-home. No paid feature gates.
 = Do I need a separate Premium plugin? =
 
 No. Former Premium features are included in this plugin for free. Deactivate any older separate Premium install.
+
+= Can I store more Bible translations on my site? =
+
+Yes. Use **Bible Lessons → Local Bibles** to download public-domain translations into your database. Licensed editions (NIV, ESV, NLT, etc.) still use your API keys under Advanced.
 
 = Can I add my own lessons? =
 
@@ -94,6 +104,14 @@ Yes. Use the shortcode `[hwbl_lesson]` in any page builder text widget or the Gu
 5. Plugin settings — schedule mode and translation switcher
 
 == Changelog ==
+
+= 2.1.0 =
+* Local Bibles: import public-domain translations into site SQL (language filter, USFX/eBible, scrollmapper JSON, theWord .ont including Torres Amat, and more)
+* Expanded book map for Catholic/Orthodox deuterocanonical texts in the Bible reader
+* Email verification helpers for front-end registration (pending until confirmed; login blocked until verified)
+* Companion app plumbing: church network directory, app connect codes, account deletion endpoint, community safety reports
+* AI scripture policy: do not embed licensed translation wording (NIV/ESV/NLT/etc.) into explain prompts
+* Explain packs and preload tooling for shared base + tradition override rows
 
 = 2.0.2 =
 * Fix Verse of the Day Explain 404s: flush CPT rewrite rules when missing so saved explanation permalinks resolve
@@ -205,6 +223,9 @@ Yes. Use the shortcode `[hwbl_lesson]` in any page builder text widget or the Gu
 * Gutenberg block and shortcodes
 
 == Upgrade Notice ==
+
+= 2.1.0 =
+Adds Local Bibles imports, companion app support, email verification helpers, and safer AI handling for licensed translations.
 
 = 2.0.2 =
 Fixes Verse of the Day Explain links that 404 when CPT rewrite rules were not flushed.

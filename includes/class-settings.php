@@ -60,6 +60,12 @@ class HWBL_Settings {
 			'sanitize_callback' => array( $this, 'sanitize_bible_reader_narrator' ),
 			'default'           => 'david',
 		) );
+
+		register_setting( 'hwbl_settings', 'hwbl_companion_self_signup', array(
+			'type'              => 'boolean',
+			'sanitize_callback' => 'rest_sanitize_boolean',
+			'default'           => false,
+		) );
 	}
 
 	/**
@@ -110,9 +116,11 @@ class HWBL_Settings {
 		$helloao_enabled  = (bool) get_option( 'hwbl_helloao_enabled', true );
 		$reader_enabled   = (bool) get_option( 'hwbl_bible_reader_enabled', true );
 		$reader_narrator  = sanitize_key( (string) get_option( 'hwbl_bible_reader_narrator', 'david' ) );
+		$self_signup      = (bool) get_option( 'hwbl_companion_self_signup', false );
 		$modes         = HWBL_Scheduler::get_schedule_modes();
 		$translations  = HWBL_Translation_Service::instance()->get_supported_translations();
 		$trans_svc     = HWBL_Translation_Service::instance();
+		$connect_url   = class_exists( 'HWBL_App_Connect' ) ? HWBL_App_Connect::connect_url() : home_url( '/app/connect' );
 		?>
 		<div class="wrap">
 			<h1><?php esc_html_e( 'Hidden Word Bible Lessons Settings', 'hidden-word-bible-lessons' ); ?></h1>
@@ -207,6 +215,28 @@ class HWBL_Settings {
 							</label>
 							<p class="description">
 								<?php esc_html_e( 'Requires Hidden Word Bible Lessons Premium with a valid license and an AI provider (WordPress 7.0 Connectors or BYOK keys). Configure rules under Bible Lessons → Premium.', 'hidden-word-bible-lessons' ); ?>
+							</p>
+						</td>
+					</tr>
+					<tr>
+						<th scope="row"><?php esc_html_e( 'Companion App Sign-up', 'hidden-word-bible-lessons' ); ?></th>
+						<td>
+							<input type="hidden" name="hwbl_companion_self_signup" value="0" />
+							<label>
+								<input type="checkbox" name="hwbl_companion_self_signup" value="1" <?php checked( $self_signup ); ?> />
+								<?php esc_html_e( 'Allow members to create a WordPress account from the companion connect page', 'hidden-word-bible-lessons' ); ?>
+							</label>
+							<p class="description">
+								<?php
+								printf(
+									/* translators: %s: connect URL */
+									esc_html__( 'Members open %s in a browser, sign in (or create an account when enabled), then return to the app with a one-time connect code. New accounts are Subscribers.', 'hidden-word-bible-lessons' ),
+									esc_html( $connect_url )
+								);
+								?>
+							</p>
+							<p class="description">
+								<code><?php echo esc_html( $connect_url ); ?></code>
 							</p>
 						</td>
 					</tr>

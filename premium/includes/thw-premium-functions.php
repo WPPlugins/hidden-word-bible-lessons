@@ -9,6 +9,11 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+if ( defined( 'THW_PREMIUM_FUNCTIONS_LOADED' ) ) {
+	return;
+}
+define( 'THW_PREMIUM_FUNCTIONS_LOADED', true );
+
 // phpcs:disable WordPress.NamingConventions.PrefixAllGlobals -- Legacy thw_/THW_ identifiers retained for shortcode/option backward compatibility.
 /**
  * Register a public shortcode with hwbl_ prefix (and thw_ only when not integrated).
@@ -61,6 +66,76 @@ function thw_premium_shortcode_exists( $legacy_tag ) {
  */
 function thw_premium_ai_frontend_available() {
 	return '' === thw_premium_ai_frontend_unavailable_reason();
+}
+
+/**
+ * Licensed / restricted translation slugs that must not have verse text
+ * embedded into AI prompts (display via API/UI is fine; prompting is not).
+ *
+ * @return string[]
+ */
+function thw_premium_ai_restricted_scripture_translations() {
+	$slugs = array(
+		'niv',
+		'esv',
+		'nlt',
+		'nasb',
+		'csb',
+		'nkjv',
+		'amp',
+		'net',
+		'leb',
+	);
+
+	/**
+	 * Filter translation slugs whose scripture text must not be sent to AI models.
+	 *
+	 * @param string[] $slugs Translation slugs.
+	 */
+	$slugs = apply_filters( 'hwbl_ai_restricted_scripture_translations', $slugs );
+	if ( ! is_array( $slugs ) ) {
+		return array();
+	}
+
+	return array_values(
+		array_unique(
+			array_filter(
+				array_map(
+					static function ( $slug ) {
+						return sanitize_key( (string) $slug );
+					},
+					$slugs
+				)
+			)
+		)
+	);
+}
+
+/**
+ * Whether AI prompts may include the actual scripture wording for a translation.
+ *
+ * Free / public-domain translations may embed text. Licensed editions (NIV, ESV, …)
+ * should be explained by reference only; the UI still renders official text separately.
+ *
+ * @param string $translation Translation slug.
+ * @return bool
+ */
+function thw_premium_ai_may_embed_scripture_text( $translation ) {
+	$translation = sanitize_key( (string) $translation );
+	if ( '' === $translation ) {
+		// Unknown translation: fail closed (do not embed).
+		return false;
+	}
+
+	$allowed = ! in_array( $translation, thw_premium_ai_restricted_scripture_translations(), true );
+
+	/**
+	 * Filter whether scripture wording for a translation may be embedded in AI prompts.
+	 *
+	 * @param bool   $allowed     Whether embedding is allowed.
+	 * @param string $translation Translation slug.
+	 */
+	return (bool) apply_filters( 'hwbl_ai_may_embed_scripture_text', $allowed, $translation );
 }
 
 /**
@@ -352,7 +427,8 @@ function thw_premium_resolve_ai_explain_rules_preset( $rules_text, $saved_slug =
  * @return bool
  */
 function thw_premium_user_tradition_enabled() {
-	return (bool) get_option( 'thw_ai_allow_user_tradition', false );
+	// rest_sanitize_boolean treats "0"/0/"false" as false; bare (bool) "0" is true in PHP.
+	return (bool) rest_sanitize_boolean( get_option( 'thw_ai_allow_user_tradition', false ) );
 }
 
 /**
@@ -409,24 +485,188 @@ function thw_premium_user_tradition_meta_key() {
  * @param string $slug Raw slug.
  * @return string Empty string when invalid.
  */
-function thw_premium_sanitize_tradition_preset( $slug ) {
+function thw_premium_sanitize_tradition_preset( $slug, $require_enabled = false ) {
 	$slug    = sanitize_key( (string) $slug );
 	$presets = thw_premium_ai_explain_rule_presets();
-	return isset( $presets[ $slug ] ) ? $slug : '';
+	if ( ! isset( $presets[ $slug ] ) ) {
+		return '';
+	}
+	if ( $require_enabled && ! thw_premium_is_tradition_enabled( $slug ) ) {
+		return '';
+	}
+	return $slug;
 }
 
 /**
- * Sorted label map of tradition presets for front-end selects.
+ * Sanitize the site's enabled-traditions option.
  *
+ * Empty array means "all traditions" (backward compatible).
+ *
+ * @param mixed $value Raw option value.
+ * @return array<int, string>
+ */
+function thw_premium_sanitize_enabled_traditions( $value ) {
+	$all = array_keys( thw_premium_ai_explain_rule_presets() );
+	if ( ! is_array( $value ) ) {
+		return array();
+	}
+	$slugs = array();
+	foreach ( $value as $slug ) {
+		$slug = sanitize_key( (string) $slug );
+		if ( in_array( $slug, $all, true ) ) {
+			$slugs[] = $slug;
+		}
+	}
+	$slugs = array_values( array_unique( $slugs ) );
+
+	// Selecting every known tradition collapses to "all" so new packs appear automatically.
+	if ( count( $slugs ) === count( $all ) ) {
+		return array();
+	}
+
+	return $slugs;
+}
+
+/**
+ * Enabled tradition slugs for this site.
+ *
+ * Empty stored option = all presets enabled.
+ *
+ * @return array<int, string>
+ */
+function thw_premium_get_enabled_tradition_slugs() {
+	$all    = array_keys( thw_premium_ai_explain_rule_presets() );
+	$stored = get_option( 'thw_ai_enabled_traditions', array() );
+	if ( ! is_array( $stored ) || array() === $stored ) {
+		/**
+		 * Filter enabled tradition slugs (empty stored option means all).
+		 *
+		 * @param array<int, string> $slugs Enabled slugs.
+		 */
+		return (array) apply_filters( 'thw_premium_enabled_tradition_slugs', $all );
+	}
+
+	$slugs = array();
+	foreach ( $stored as $slug ) {
+		$slug = sanitize_key( (string) $slug );
+		if ( in_array( $slug, $all, true ) ) {
+			$slugs[] = $slug;
+		}
+	}
+	$slugs = array_values( array_unique( $slugs ) );
+	if ( empty( $slugs ) ) {
+		$slugs = $all;
+	}
+
+	return (array) apply_filters( 'thw_premium_enabled_tradition_slugs', $slugs );
+}
+
+/**
+ * Whether a tradition slug is enabled for front-end use on this site.
+ *
+ * @param string $slug Tradition slug.
+ * @return bool
+ */
+function thw_premium_is_tradition_enabled( $slug ) {
+	$slug = sanitize_key( (string) $slug );
+	return in_array( $slug, thw_premium_get_enabled_tradition_slugs(), true );
+}
+
+/**
+ * Storage slug for the shared (tradition-neutral) Bible explanation.
+ *
+ * @return string
+ */
+function thw_premium_explain_base_tradition_slug() {
+	/**
+	 * Filter the shared explain tradition slug.
+	 *
+	 * @param string $slug Base slug.
+	 */
+	return sanitize_key( (string) apply_filters( 'thw_premium_explain_base_tradition_slug', 'base' ) );
+}
+
+/**
+ * Legacy / fallback slugs that may hold shared base explains.
+ *
+ * @return array<int, string>
+ */
+function thw_premium_explain_base_fallback_slugs() {
+	$slugs = array_values(
+		array_unique(
+			array_filter(
+				array(
+					thw_premium_explain_base_tradition_slug(),
+					'nondenom',
+					'general',
+					'site',
+				)
+			)
+		)
+	);
+
+	/**
+	 * Filter fallback slugs consulted when loading the shared explain.
+	 *
+	 * @param array<int, string> $slugs Slugs.
+	 */
+	return (array) apply_filters( 'thw_premium_explain_base_fallback_slugs', $slugs );
+}
+
+/**
+ * Whether this tradition uses the shared base explain (no per-tradition override row).
+ *
+ * @param string $slug Tradition slug.
+ * @return bool
+ */
+function thw_premium_explain_tradition_uses_shared_base( $slug ) {
+	$slug = sanitize_key( (string) $slug );
+	if ( '' === $slug ) {
+		return true;
+	}
+	return in_array( $slug, thw_premium_explain_base_fallback_slugs(), true );
+}
+
+/**
+ * Neutral rules text used when generating the shared base explain.
+ *
+ * @return string
+ */
+function thw_premium_explain_base_rules() {
+	return thw_premium_votd_neutral_explain_rules();
+}
+
+/**
+ * Sorted label map of tradition presets.
+ *
+ * @param bool $enabled_only When true, only site-enabled traditions (front-end).
  * @return array<string, string>
  */
-function thw_premium_get_tradition_preset_choices() {
+function thw_premium_get_tradition_preset_choices( $enabled_only = false ) {
 	$choices = array();
+	$allowed = $enabled_only ? thw_premium_get_enabled_tradition_slugs() : null;
 	foreach ( thw_premium_ai_explain_rule_presets() as $slug => $preset ) {
+		if ( is_array( $allowed ) && ! in_array( $slug, $allowed, true ) ) {
+			continue;
+		}
 		$choices[ $slug ] = (string) $preset['label'];
 	}
 	natcasesort( $choices );
 	return $choices;
+}
+
+/**
+ * Whether the front-end tradition <select> should be shown.
+ *
+ * Requires the site picker toggle and at least two enabled traditions.
+ *
+ * @return bool
+ */
+function thw_premium_show_tradition_select() {
+	if ( ! thw_premium_user_tradition_enabled() ) {
+		return false;
+	}
+	return count( thw_premium_get_tradition_preset_choices( true ) ) >= 2;
 }
 
 /**
@@ -439,9 +679,13 @@ function thw_premium_get_site_default_tradition_preset() {
 	$saved = get_option( 'thw_ai_explain_rules_preset', 'general' );
 	$slug  = thw_premium_resolve_ai_explain_rules_preset( $rules, $saved );
 	if ( 'custom' === $slug || '' === $slug ) {
-		return 'general';
+		$slug = 'general';
 	}
-	return $slug;
+	if ( thw_premium_is_tradition_enabled( $slug ) ) {
+		return $slug;
+	}
+	$enabled = thw_premium_get_enabled_tradition_slugs();
+	return ! empty( $enabled[0] ) ? (string) $enabled[0] : 'general';
 }
 
 /**
@@ -459,7 +703,8 @@ function thw_premium_get_user_tradition_preset( $user_id = 0 ) {
 	}
 
 	$saved = thw_premium_sanitize_tradition_preset(
-		(string) get_user_meta( $user_id, thw_premium_user_tradition_meta_key(), true )
+		(string) get_user_meta( $user_id, thw_premium_user_tradition_meta_key(), true ),
+		true
 	);
 
 	return $saved ? $saved : $default;
@@ -474,7 +719,7 @@ function thw_premium_get_user_tradition_preset( $user_id = 0 ) {
  */
 function thw_premium_set_user_tradition_preset( $user_id, $slug ) {
 	$user_id = (int) $user_id;
-	$slug    = thw_premium_sanitize_tradition_preset( $slug );
+	$slug    = thw_premium_sanitize_tradition_preset( $slug, true );
 	if ( $user_id < 1 || '' === $slug ) {
 		return false;
 	}
@@ -547,9 +792,10 @@ function thw_premium_build_tradition_digest( $pack, $context_text = '' ) {
  *
  * @param string $requested_preset Optional preset from the front end.
  * @param string $context_text     Lesson or topic text for topic detection.
+ * @param bool   $force_tradition  Honor requested preset even when user tradition picker is off (admin preload).
  * @return array{rules:string, preset:string, pack:?array, digest:string, digest_hash:string, checklist:string, church_rules:array}
  */
-function thw_premium_resolve_explain_rules_for_request( $requested_preset = '', $context_text = '' ) {
+function thw_premium_resolve_explain_rules_for_request( $requested_preset = '', $context_text = '', $force_tradition = false ) {
 	$site_rules = get_option( 'thw_ai_explain_rules', thw_premium_default_ai_explain_rules() );
 	if ( '' === trim( (string) $site_rules ) ) {
 		$site_rules = thw_premium_default_ai_explain_rules();
@@ -558,8 +804,8 @@ function thw_premium_resolve_explain_rules_for_request( $requested_preset = '', 
 	$presets = thw_premium_ai_explain_rule_presets();
 	$slug    = '';
 
-	if ( thw_premium_user_tradition_enabled() ) {
-		$slug = thw_premium_sanitize_tradition_preset( $requested_preset );
+	if ( $force_tradition || thw_premium_user_tradition_enabled() ) {
+		$slug = thw_premium_sanitize_tradition_preset( $requested_preset, ! $force_tradition );
 		if ( '' === $slug && is_user_logged_in() ) {
 			$slug = thw_premium_get_user_tradition_preset();
 		}
@@ -712,7 +958,7 @@ function thw_premium_the_tradition_select( $args = array() ) {
  * @return string Empty when feature disabled.
  */
 function thw_premium_render_tradition_select( $args = array() ) {
-	if ( ! thw_premium_user_tradition_enabled() ) {
+	if ( ! thw_premium_show_tradition_select() ) {
 		return '';
 	}
 
@@ -726,12 +972,12 @@ function thw_premium_render_tradition_select( $args = array() ) {
 		)
 	);
 
-	$selected = thw_premium_sanitize_tradition_preset( (string) $args['selected'] );
+	$selected = thw_premium_sanitize_tradition_preset( (string) $args['selected'], true );
 	if ( '' === $selected ) {
 		$selected = thw_premium_get_site_default_tradition_preset();
 	}
 
-	$choices = thw_premium_get_tradition_preset_choices();
+	$choices = thw_premium_get_tradition_preset_choices( true );
 	ob_start();
 	?>
 	<label class="thw-ai-tradition-label" for="<?php echo esc_attr( (string) $args['id'] ); ?>">

@@ -21,6 +21,11 @@
 		if (!value) {
 			return;
 		}
+		var prefs = window.hwblUserPreferences;
+		if (prefs && prefs.saveTradition) {
+			prefs.saveTradition(value);
+			return;
+		}
 		try {
 			window.localStorage.setItem(getStorageKey(config), value);
 		} catch (e) {

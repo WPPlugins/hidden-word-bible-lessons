@@ -15,6 +15,9 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 class THW_Premium_AI_Client {
 
+	/** Default Chat Completions model for OpenAI BYOK + Batch API. */
+	const OPENAI_CHAT_MODEL = 'gpt-4o-mini';
+
 	/**
 	 * Whether WordPress core exposes the AI Client (7.0+).
 	 *
@@ -720,7 +723,7 @@ class THW_Premium_AI_Client {
 				),
 				'body'    => wp_json_encode(
 					array(
-						'model'       => 'gpt-4o-mini',
+						'model'       => self::OPENAI_CHAT_MODEL,
 						'temperature' => 0.2,
 						'messages'    => $messages,
 					)
@@ -740,6 +743,254 @@ class THW_Premium_AI_Client {
 
 		// AI prose may include newlines/HTML; sanitize at output (wp_kses_post), not here.
 		return trim( (string) $body['choices'][0]['message']['content'] );
+	}
+
+	/**
+	 * Build Chat Completions messages array (system + user).
+	 *
+	 * @param string $prompt             User prompt.
+	 * @param string $system_instruction Optional system instruction.
+	 * @return array<int, array{role:string,content:string}>
+	 */
+	public static function build_openai_chat_messages( $prompt, $system_instruction = '' ) {
+		$messages = array();
+		if ( '' !== trim( (string) $system_instruction ) ) {
+			$messages[] = array(
+				'role'    => 'system',
+				'content' => (string) $system_instruction,
+			);
+		}
+		$messages[] = array(
+			'role'    => 'user',
+			'content' => (string) $prompt,
+		);
+		return $messages;
+	}
+
+	/**
+	 * Build one OpenAI Batch JSONL request object for chat completions.
+	 *
+	 * @param string               $custom_id          Unique id (max 64 chars).
+	 * @param string               $prompt             User prompt.
+	 * @param string               $system_instruction Optional system instruction.
+	 * @param array<string, mixed> $body_extra         Extra body fields.
+	 * @return array<string, mixed>
+	 */
+	public static function build_openai_batch_request( $custom_id, $prompt, $system_instruction = '', array $body_extra = array() ) {
+		$body = array_merge(
+			array(
+				'model'       => self::OPENAI_CHAT_MODEL,
+				'temperature' => 0.2,
+				'messages'    => self::build_openai_chat_messages( $prompt, $system_instruction ),
+			),
+			$body_extra
+		);
+
+		return array(
+			'custom_id' => substr( sanitize_text_field( (string) $custom_id ), 0, 64 ),
+			'method'    => 'POST',
+			'url'       => '/v1/chat/completions',
+			'body'      => $body,
+		);
+	}
+
+	/**
+	 * Upload a local JSONL file for the OpenAI Batch API.
+	 *
+	 * @param string $file_path Absolute path to .jsonl file.
+	 * @return array<string, mixed>|WP_Error File object (includes id).
+	 */
+	public static function openai_upload_batch_file( $file_path ) {
+		$api_key = self::resolve_openai_api_key();
+		if ( '' === $api_key ) {
+			return new WP_Error( 'hwbl_no_openai_key', __( 'An OpenAI API key is required for Batch API preload.', 'hidden-word-bible-lessons' ) );
+		}
+		$file_path = (string) $file_path;
+		if ( '' === $file_path || ! is_readable( $file_path ) ) {
+			return new WP_Error( 'hwbl_batch_file_missing', __( 'Batch input file is missing or unreadable.', 'hidden-word-bible-lessons' ) );
+		}
+
+		$contents = file_get_contents( $file_path ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+		if ( false === $contents || '' === $contents ) {
+			return new WP_Error( 'hwbl_batch_file_empty', __( 'Batch input file is empty.', 'hidden-word-bible-lessons' ) );
+		}
+
+		$boundary = '----hwbl' . wp_generate_password( 16, false, false );
+		$filename = basename( $file_path );
+		$body     = '';
+		$body    .= '--' . $boundary . "\r\n";
+		$body    .= 'Content-Disposition: form-data; name="purpose"' . "\r\n\r\n";
+		$body    .= "batch\r\n";
+		$body    .= '--' . $boundary . "\r\n";
+		$body    .= 'Content-Disposition: form-data; name="file"; filename="' . $filename . '"' . "\r\n";
+		$body    .= "Content-Type: application/jsonl\r\n\r\n";
+		$body    .= $contents . "\r\n";
+		$body    .= '--' . $boundary . '--' . "\r\n";
+
+		$response = wp_remote_post(
+			'https://api.openai.com/v1/files',
+			array(
+				'timeout' => 120,
+				'headers' => array(
+					'Authorization' => 'Bearer ' . $api_key,
+					'Content-Type'  => 'multipart/form-data; boundary=' . $boundary,
+				),
+				'body'    => $body,
+			)
+		);
+
+		return self::openai_decode_response( $response, 'hwbl_batch_upload_failed' );
+	}
+
+	/**
+	 * Create an OpenAI batch job.
+	 *
+	 * @param string $input_file_id Uploaded file id.
+	 * @return array<string, mixed>|WP_Error
+	 */
+	public static function openai_create_batch( $input_file_id ) {
+		$api_key = self::resolve_openai_api_key();
+		if ( '' === $api_key ) {
+			return new WP_Error( 'hwbl_no_openai_key', __( 'An OpenAI API key is required for Batch API preload.', 'hidden-word-bible-lessons' ) );
+		}
+
+		$response = wp_remote_post(
+			'https://api.openai.com/v1/batches',
+			array(
+				'timeout' => 60,
+				'headers' => array(
+					'Authorization' => 'Bearer ' . $api_key,
+					'Content-Type'  => 'application/json',
+				),
+				'body'    => wp_json_encode(
+					array(
+						'input_file_id'     => (string) $input_file_id,
+						'endpoint'          => '/v1/chat/completions',
+						'completion_window' => '24h',
+					)
+				),
+			)
+		);
+
+		return self::openai_decode_response( $response, 'hwbl_batch_create_failed' );
+	}
+
+	/**
+	 * Retrieve an OpenAI batch job.
+	 *
+	 * @param string $batch_id Batch id.
+	 * @return array<string, mixed>|WP_Error
+	 */
+	public static function openai_get_batch( $batch_id ) {
+		$api_key = self::resolve_openai_api_key();
+		if ( '' === $api_key ) {
+			return new WP_Error( 'hwbl_no_openai_key', __( 'An OpenAI API key is required for Batch API preload.', 'hidden-word-bible-lessons' ) );
+		}
+
+		$response = wp_remote_get(
+			'https://api.openai.com/v1/batches/' . rawurlencode( (string) $batch_id ),
+			array(
+				'timeout' => 60,
+				'headers' => array(
+					'Authorization' => 'Bearer ' . $api_key,
+				),
+			)
+		);
+
+		return self::openai_decode_response( $response, 'hwbl_batch_get_failed' );
+	}
+
+	/**
+	 * Cancel an OpenAI batch job.
+	 *
+	 * @param string $batch_id Batch id.
+	 * @return array<string, mixed>|WP_Error
+	 */
+	public static function openai_cancel_batch( $batch_id ) {
+		$api_key = self::resolve_openai_api_key();
+		if ( '' === $api_key || '' === (string) $batch_id ) {
+			return new WP_Error( 'hwbl_batch_cancel_skipped', 'missing_key_or_id' );
+		}
+
+		$response = wp_remote_post(
+			'https://api.openai.com/v1/batches/' . rawurlencode( (string) $batch_id ) . '/cancel',
+			array(
+				'timeout' => 60,
+				'headers' => array(
+					'Authorization' => 'Bearer ' . $api_key,
+					'Content-Type'  => 'application/json',
+				),
+				'body'    => '{}',
+			)
+		);
+
+		return self::openai_decode_response( $response, 'hwbl_batch_cancel_failed' );
+	}
+
+	/**
+	 * Download an OpenAI file's content to a local path.
+	 *
+	 * @param string $file_id   OpenAI file id.
+	 * @param string $dest_path Local destination path.
+	 * @return true|WP_Error
+	 */
+	public static function openai_download_file( $file_id, $dest_path ) {
+		$api_key = self::resolve_openai_api_key();
+		if ( '' === $api_key ) {
+			return new WP_Error( 'hwbl_no_openai_key', __( 'An OpenAI API key is required for Batch API preload.', 'hidden-word-bible-lessons' ) );
+		}
+
+		$response = wp_remote_get(
+			'https://api.openai.com/v1/files/' . rawurlencode( (string) $file_id ) . '/content',
+			array(
+				'timeout'  => 120,
+				'headers'  => array(
+					'Authorization' => 'Bearer ' . $api_key,
+				),
+				'stream'   => false,
+			)
+		);
+
+		$http_error = HWBL_Http_Utils::response_error( $response, 'hwbl_batch_download_failed' );
+		if ( $http_error ) {
+			return $http_error;
+		}
+
+		$contents = wp_remote_retrieve_body( $response );
+		$dir      = dirname( (string) $dest_path );
+		if ( ! is_dir( $dir ) ) {
+			wp_mkdir_p( $dir );
+		}
+		$written = file_put_contents( $dest_path, $contents ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+		if ( false === $written ) {
+			return new WP_Error( 'hwbl_batch_download_write', __( 'Could not write OpenAI batch output file.', 'hidden-word-bible-lessons' ) );
+		}
+
+		return true;
+	}
+
+	/**
+	 * Decode an OpenAI JSON API response.
+	 *
+	 * @param array|WP_Error $response   HTTP response.
+	 * @param string         $error_code Error code on failure.
+	 * @return array<string, mixed>|WP_Error
+	 */
+	private static function openai_decode_response( $response, $error_code ) {
+		$http_error = HWBL_Http_Utils::response_error( $response, $error_code );
+		if ( $http_error ) {
+			return $http_error;
+		}
+
+		$body = json_decode( wp_remote_retrieve_body( $response ), true );
+		if ( ! is_array( $body ) ) {
+			return new WP_Error( $error_code, __( 'OpenAI returned an invalid JSON response.', 'hidden-word-bible-lessons' ) );
+		}
+		if ( ! empty( $body['error']['message'] ) ) {
+			return new WP_Error( $error_code, (string) $body['error']['message'] );
+		}
+
+		return $body;
 	}
 
 	/**

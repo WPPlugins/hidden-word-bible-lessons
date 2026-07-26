@@ -190,7 +190,7 @@ class THW_Premium_AI_Explain {
 				'error'              => __( 'Could not generate an explanation. Please try again.', 'hidden-word-bible-lessons' ),
 				'rateLimit'          => __( 'You have reached the hourly limit for AI explanations. Please try again later.', 'hidden-word-bible-lessons' ),
 				'noPanel'            => __( 'Could not open the explanation panel. Refresh the page and try again.', 'hidden-word-bible-lessons' ),
-				'userTradition'      => thw_premium_user_tradition_enabled(),
+				'userTradition'      => thw_premium_show_tradition_select(),
 				'traditionStorageKey'=> 'thw_ai_tradition_preset',
 			)
 		);
@@ -429,18 +429,26 @@ class THW_Premium_AI_Explain {
 			$stored_translation = sanitize_key( (string) HWBL_CPT_Lesson::get_meta_value( (int) $lesson['id'], 'translation' ) );
 			if ( '' !== $stored_translation ) {
 				$translation = $stored_translation;
-				$verse_text    = HWBL_Verse_Memorize::get_stored_verse_text( (int) $lesson['id'], $translation );
 			}
 		}
 
-		if ( '' === $verse_text && class_exists( 'HWBL_Translation_Service' ) ) {
-			$trans_svc  = HWBL_Translation_Service::instance();
-			$verse_text = $trans_svc->get_verse_text(
-				(int) $lesson['book_id'],
-				(int) $lesson['chapter'],
-				(int) $lesson['verse_start'],
-				$translation
-			);
+		$may_embed = function_exists( 'thw_premium_ai_may_embed_scripture_text' )
+			? thw_premium_ai_may_embed_scripture_text( $translation )
+			: ( 'niv' !== sanitize_key( (string) $translation ) );
+
+		if ( $may_embed ) {
+			if ( ! empty( $lesson['id'] ) && class_exists( 'HWBL_Verse_Memorize' ) ) {
+				$verse_text = HWBL_Verse_Memorize::get_stored_verse_text( (int) $lesson['id'], $translation );
+			}
+			if ( '' === $verse_text && class_exists( 'HWBL_Translation_Service' ) ) {
+				$trans_svc  = HWBL_Translation_Service::instance();
+				$verse_text = $trans_svc->get_verse_text(
+					(int) $lesson['book_id'],
+					(int) $lesson['chapter'],
+					(int) $lesson['verse_start'],
+					$translation
+				);
+			}
 		}
 
 		$sections = array(
@@ -450,7 +458,13 @@ class THW_Premium_AI_Explain {
 			'discussion' => self::format_questions_for_prompt( $lesson['discussion_questions'] ?? array() ),
 		);
 
-		$body = "Reference: {$lesson['reference']}\n\n";
+		$body = "Reference: {$lesson['reference']}\n";
+		if ( ! $may_embed ) {
+			$body .= 'Translation: ' . strtoupper( (string) $translation ) . "\n";
+			$body .= "Scripture wording is not included (licensed translation). Explain from the reference and curriculum notes only; do not invent copyrighted quotations. The reader sees the official text in the UI.\n";
+		}
+		$body .= "\n";
+
 		if ( 'all' === $scope ) {
 			foreach ( $sections as $label => $text ) {
 				if ( '' !== trim( $text ) ) {
@@ -459,10 +473,16 @@ class THW_Premium_AI_Explain {
 			}
 		} elseif ( isset( $sections[ $scope ] ) && '' !== trim( $sections[ $scope ] ) ) {
 			$body .= ucfirst( $scope ) . ":\n{$sections[ $scope ]}\n\n";
+		} elseif ( ! $may_embed && in_array( $scope, array( 'all', 'verse' ), true ) ) {
+			$body .= "Explain this scripture reference for a small-group participant.\n\n";
 		}
 
+		$quote_rule = $may_embed
+			? 'Do not quote scripture beyond what is provided.'
+			: 'Do not invent or reproduce copyrighted scripture wording; refer to the passage by reference only.';
+
 		return 'Explain the following Bible lesson content for a small-group participant. '
-			. "Use HTML paragraphs (<p> tags) only. Do not quote scripture beyond what is provided.\n\n"
+			. "Use HTML paragraphs (<p> tags) only. {$quote_rule}\n\n"
 			. $body;
 	}
 

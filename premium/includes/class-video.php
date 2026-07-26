@@ -24,6 +24,32 @@ class THW_Premium_Video {
 		add_action( 'add_meta_boxes', array( __CLASS__, 'add_video_meta_box' ) );
 		add_action( 'save_post_hwbl_lesson', array( __CLASS__, 'save_video_url' ), 10, 2 );
 		add_action( 'hwbl_lesson_render_before_tabs', array( __CLASS__, 'render_video_embed' ), 6 );
+		add_action( 'rest_api_init', array( __CLASS__, 'register_rest_fields' ) );
+	}
+
+	/**
+	 * Expose lesson video URL on the hwbl-lessons REST type for the companion app.
+	 */
+	public static function register_rest_fields() {
+		register_rest_field(
+			'hwbl_lesson',
+			'video_url',
+			array(
+				'get_callback' => static function ( $object ) {
+					$lesson_id = isset( $object['id'] ) ? (int) $object['id'] : 0;
+					if ( $lesson_id < 1 ) {
+						return '';
+					}
+					$url = get_post_meta( $lesson_id, '_hwbl_video_url', true );
+					return is_string( $url ) ? esc_url_raw( $url ) : '';
+				},
+				'schema'       => array(
+					'description' => __( 'YouTube or Vimeo URL for this lesson.', 'hidden-word-bible-lessons' ),
+					'type'        => 'string',
+					'context'     => array( 'view', 'edit' ),
+				),
+			)
+		);
 	}
 
 	/**

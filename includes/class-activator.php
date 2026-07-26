@@ -70,6 +70,13 @@ class HWBL_Activator {
 
 		self::maybe_upgrade_curriculum();
 		self::maybe_create_demo_page();
+
+		if ( class_exists( 'HWBL_Local_Bible_Store' ) ) {
+			HWBL_Local_Bible_Store::maybe_install_schema();
+		} elseif ( is_readable( HWBL_PLUGIN_DIR . 'includes/class-local-bible-store.php' ) ) {
+			require_once HWBL_PLUGIN_DIR . 'includes/class-local-bible-store.php';
+			HWBL_Local_Bible_Store::maybe_install_schema();
+		}
 	}
 
 	/**

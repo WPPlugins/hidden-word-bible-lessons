@@ -157,11 +157,27 @@ class THW_Premium_Verse_Of_The_Day {
 	/**
 	 * Whether REST/JS should redirect to the saved explanation post.
 	 *
+	 * Companion app clients always receive inline content (they send
+	 * X-HWBL-Client: companion). Website delivery still follows the admin
+	 * “Saved explanation delivery” setting.
+	 *
 	 * @param string $post_url Post permalink.
 	 * @return bool
 	 */
 	public static function should_redirect_to_post( $post_url ) {
-		return (bool) $post_url;
+		if ( ! $post_url ) {
+			return false;
+		}
+
+		$client = '';
+		if ( isset( $_SERVER['HTTP_X_HWBL_CLIENT'] ) ) {
+			$client = sanitize_key( wp_unslash( (string) $_SERVER['HTTP_X_HWBL_CLIENT'] ) );
+		}
+		if ( 'companion' === $client ) {
+			return false;
+		}
+
+		return 'redirect' === self::get_explain_delivery();
 	}
 
 	/**
@@ -300,6 +316,28 @@ class THW_Premium_Verse_Of_The_Day {
 	}
 
 	/**
+	 * Translation to show for the current visitor (user preference when available).
+	 *
+	 * @return string
+	 */
+	public static function get_display_translation() {
+		$choices = self::get_translation_choices();
+		if ( class_exists( 'HWBL_User_Preferences' ) && is_user_logged_in() ) {
+			$user = HWBL_User_Preferences::get_preferred_translation();
+			if ( '' !== $user && ( empty( $choices ) || isset( $choices[ $user ] ) ) ) {
+				return $user;
+			}
+		}
+
+		$site = self::get_default_translation();
+		if ( ! empty( $choices ) && ! isset( $choices[ $site ] ) ) {
+			$keys = array_keys( $choices );
+			return sanitize_key( (string) $keys[0] );
+		}
+		return $site;
+	}
+
+	/**
 	 * Admin VOTD reference source: bible.com scrape or site curriculum.
 	 *
 	 * @return string bible_com|curriculum
@@ -381,7 +419,7 @@ class THW_Premium_Verse_Of_The_Day {
 				$delivery         = self::get_explain_delivery();
 				$existing_map     = array();
 				$translation_opts = self::get_translation_choices();
-				$default_trans    = ! empty( $payload['translation'] ) ? sanitize_key( (string) $payload['translation'] ) : self::get_default_translation();
+				$default_trans    = self::get_display_translation();
 				if ( class_exists( 'THW_Premium_Votd_Explain_Store' ) && ! empty( $payload['day'] ) ) {
 					$existing_map = THW_Premium_Votd_Explain_Store::get_urls_for_day( (string) $payload['day'] );
 				}
@@ -1766,27 +1804,46 @@ class THW_Premium_Verse_Of_The_Day {
 	 * @return string
 	 */
 	public static function build_explain_prompt( $payload ) {
-		$reference = isset( $payload['reference'] ) ? (string) $payload['reference'] : '';
-		$text      = isset( $payload['text'] ) ? (string) $payload['text'] : '';
-		$follow_on = self::get_follow_on_verse_text( $payload, 3 );
+		$reference   = isset( $payload['reference'] ) ? (string) $payload['reference'] : '';
+		$text        = isset( $payload['text'] ) ? (string) $payload['text'] : '';
+		$translation = isset( $payload['translation'] ) ? sanitize_key( (string) $payload['translation'] ) : '';
+		$may_embed   = function_exists( 'thw_premium_ai_may_embed_scripture_text' )
+			? thw_premium_ai_may_embed_scripture_text( $translation )
+			: ( 'niv' !== $translation );
+		$follow_on   = $may_embed ? self::get_follow_on_verse_text( $payload, 3 ) : '';
 
 		$prompt  = "You are explaining today's Bible.com Verse of the Day for a small-group Bible study participant.\n";
 		$prompt .= "Write a clear, pastoral explanation in HTML using <h3> section headings and <p> paragraphs only.\n";
 		$prompt .= "Return raw HTML only — do not wrap it in markdown code fences (no ``` or ```html).\n";
-		$prompt .= "Do not invent exact Bible quotations beyond the verse text supplied below. You may summarize surrounding context in your own words.\n";
+		if ( $may_embed ) {
+			$prompt .= "Do not invent exact Bible quotations beyond the verse text supplied below. You may summarize surrounding context in your own words.\n";
+		} else {
+			$prompt .= "Scripture wording is not included (licensed translation). Do not invent or reproduce copyrighted quotations; explain from the reference only. The reader sees the official text in the UI. You may summarize surrounding context in your own words.\n";
+		}
 		$prompt .= "Keep the tone warm, humble, and practical—not academic jargon.\n\n";
 		$prompt .= "Cover these sections in order:\n";
 		$prompt .= "1) <h3>Historical lead-up</h3> — What was happening in the biblical story or setting that leads into this verse?\n";
 		$prompt .= "2) <h3>Why this verse was written</h3> — What occasion, audience, or purpose led the human author (under God’s inspiration) to write these words?\n";
 		$prompt .= "3) <h3>True meaning</h3> — Explain the verse’s meaning in context: key words, who is speaking/being addressed, and what the text is actually saying.\n";
 		$prompt .= "4) <h3>Living it today</h3> — Concrete ways this verse can shape daily life, relationships, prayer, and obedience.\n";
-		$prompt .= "5) <h3>What follows</h3> — If follow-on verses are provided below, explain what they add and how that continuing thought applies today. ";
-		$prompt .= "If no follow-on text is provided, briefly note the natural next thought in the passage without inventing quotations, or omit this section if it does not help.\n\n";
-		$prompt .= 'Reference: ' . $reference . "\n\n";
-		$prompt .= "Verse text:\n" . $text . "\n";
+		$prompt .= "5) <h3>What follows</h3> — ";
+		if ( $may_embed ) {
+			$prompt .= 'If follow-on verses are provided below, explain what they add and how that continuing thought applies today. ';
+			$prompt .= "If no follow-on text is provided, briefly note the natural next thought in the passage without inventing quotations, or omit this section if it does not help.\n\n";
+		} else {
+			$prompt .= "Briefly note the natural next thought in the passage without inventing copyrighted quotations, or omit this section if it does not help.\n\n";
+		}
+		$prompt .= 'Reference: ' . $reference . "\n";
+		if ( '' !== $translation ) {
+			$prompt .= 'Translation: ' . strtoupper( $translation ) . "\n";
+		}
+		$prompt .= "\n";
 
-		if ( '' !== $follow_on ) {
-			$prompt .= "\nFollow-on verses (for section 5; quote or paraphrase carefully from this text only):\n" . $follow_on . "\n";
+		if ( $may_embed ) {
+			$prompt .= "Verse text:\n" . $text . "\n";
+			if ( '' !== $follow_on ) {
+				$prompt .= "\nFollow-on verses (for section 5; quote or paraphrase carefully from this text only):\n" . $follow_on . "\n";
+			}
 		}
 
 		return $prompt;
@@ -1853,10 +1910,13 @@ class THW_Premium_Verse_Of_The_Day {
 
 		wp_enqueue_style( 'thw-premium' );
 
+		$votd_deps = wp_script_is( 'hwbl-user-preferences', 'registered' )
+			? array( 'hwbl-user-preferences' )
+			: array();
 		wp_enqueue_script(
 			'thw-votd',
 			THW_PREMIUM_URL . 'public/js/votd.js',
-			array(),
+			$votd_deps,
 			THW_PREMIUM_VERSION,
 			true
 		);
@@ -1876,8 +1936,10 @@ class THW_Premium_Verse_Of_The_Day {
 				'rateLimit'             => __( 'Hourly AI explanation limit reached.', 'hidden-word-bible-lessons' ),
 				'complianceFlagged'     => __( 'This explanation may need careful review. Compare with Scripture and trusted teachers.', 'hidden-word-bible-lessons' ),
 				'openFullPage'          => __( 'Open full explanation page', 'hidden-word-bible-lessons' ),
-				'translationStorageKey' => 'thw_votd_translation',
-				'defaultTranslation'    => self::get_default_translation(),
+				'translationStorageKey' => class_exists( 'HWBL_User_Preferences' )
+					? HWBL_User_Preferences::STORAGE_TRANSLATION
+					: 'hwbl_preferred_translation',
+				'defaultTranslation'    => self::get_display_translation(),
 				'siteToday'             => wp_date( 'Y-m-d' ),
 				'loggedIn'              => is_user_logged_in(),
 				'canGenerate'           => self::is_ai_available(),

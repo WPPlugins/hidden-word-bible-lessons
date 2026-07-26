@@ -1035,11 +1035,15 @@ class THW_Premium_AI_Study_Finder {
 				continue;
 			}
 			$lessons[] = array(
+				'lesson_id'     => isset( $formatted['lesson_id'] ) ? (int) $formatted['lesson_id'] : 0,
 				'lesson_number' => $formatted['lesson_number'],
 				'reference'     => $formatted['reference'],
 				'excerpt'       => $formatted['excerpt'],
 				'url'           => $formatted['url'],
 				'title'         => isset( $entry['title'] ) ? sanitize_text_field( (string) $entry['title'] ) : $formatted['reference'],
+				'book_id'       => isset( $formatted['book_id'] ) ? (int) $formatted['book_id'] : 0,
+				'chapter'       => isset( $formatted['chapter'] ) ? (int) $formatted['chapter'] : 0,
+				'verse'         => isset( $formatted['verse'] ) ? (int) $formatted['verse'] : 0,
 			);
 		}
 
@@ -1100,19 +1104,25 @@ class THW_Premium_AI_Study_Finder {
 		$excerpt   = isset( $entry['text'] ) ? wp_trim_words( wp_strip_all_tags( (string) $entry['text'] ), 24, '…' ) : '';
 		$url       = '';
 
+		$post_id = 0;
 		if ( class_exists( 'HWBL_Scheduler' ) ) {
-			$post_id = HWBL_Scheduler::get_lesson_id_by_number( $lesson_number );
+			$post_id = (int) HWBL_Scheduler::get_lesson_id_by_number( $lesson_number );
 			if ( $post_id ) {
 				$url = get_permalink( $post_id );
 			}
 		}
 
 		return array(
+			'lesson_id'     => $post_id,
 			'lesson_number' => $lesson_number,
 			'reference'     => $reference,
 			'excerpt'       => $excerpt,
 			'url'           => $url ? (string) $url : '',
 			'rationale'     => $rationale,
+			'book_id'       => $book_id,
+			'chapter'       => $chapter,
+			'verse'         => $verse_start,
+			'verse_end'     => $verse_end,
 		);
 	}
 

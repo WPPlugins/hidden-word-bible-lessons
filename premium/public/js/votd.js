@@ -58,8 +58,17 @@
 	}
 
 	function readStoredTranslation(config) {
+		var prefs = window.hwblUserPreferences;
+		if (prefs) {
+			if (prefs.isLoggedIn && prefs.isLoggedIn()) {
+				return (prefs.getPreferredTranslation && prefs.getPreferredTranslation()) || '';
+			}
+			return (prefs.readStoredTranslation && prefs.readStoredTranslation()) || '';
+		}
 		try {
-			return window.localStorage.getItem((config && config.translationStorageKey) || 'thw_votd_translation') || '';
+			return window.localStorage.getItem((config && config.translationStorageKey) || 'hwbl_preferred_translation') ||
+				window.localStorage.getItem('thw_votd_translation') ||
+				'';
 		} catch (e) {
 			return '';
 		}
@@ -69,8 +78,14 @@
 		if (!value) {
 			return;
 		}
+		var prefs = window.hwblUserPreferences;
+		if (prefs && prefs.saveTranslation) {
+			prefs.saveTranslation(value);
+			return;
+		}
 		try {
-			window.localStorage.setItem((config && config.translationStorageKey) || 'thw_votd_translation', value);
+			window.localStorage.setItem((config && config.translationStorageKey) || 'hwbl_preferred_translation', value);
+			window.localStorage.setItem('thw_votd_translation', value);
 		} catch (e) {
 			// Ignore.
 		}
@@ -79,6 +94,10 @@
 	function syncTranslation(config) {
 		var stored = readStoredTranslation(config);
 		if (!stored) {
+			return;
+		}
+		// Logged-in users already get server preference from PHP; only sync guests from storage.
+		if (config && config.loggedIn) {
 			return;
 		}
 		document.querySelectorAll('.thw-votd [data-thw-translation-select]').forEach(function (select) {

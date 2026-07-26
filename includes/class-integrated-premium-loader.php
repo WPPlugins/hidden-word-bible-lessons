@@ -65,6 +65,26 @@ class HWBL_Integrated_Premium_Loader {
 	private static function after_premium_loaded() {
 		add_filter( 'thw_premium_is_licensed', '__return_true', 100 );
 		add_action( 'init', array( __CLASS__, 'init_engagement_modules' ), 30 );
+		add_action( 'admin_init', array( __CLASS__, 'maybe_deactivate_legacy_premium' ), 1 );
+	}
+
+	/**
+	 * Deactivate the legacy standalone Premium plugin when merge mode is on.
+	 */
+	public static function maybe_deactivate_legacy_premium() {
+		if ( ! self::is_enabled() || ! current_user_can( 'activate_plugins' ) ) {
+			return;
+		}
+
+		if ( ! function_exists( 'is_plugin_active' ) ) {
+			require_once ABSPATH . 'wp-admin/includes/plugin.php';
+		}
+
+		$legacy = 'the-hidden-word-premium/the-hidden-word-premium.php';
+		if ( is_plugin_active( $legacy ) ) {
+			deactivate_plugins( $legacy, true );
+			set_transient( 'hwbl_legacy_premium_deactivated', 1, HOUR_IN_SECONDS );
+		}
 	}
 
 	/**

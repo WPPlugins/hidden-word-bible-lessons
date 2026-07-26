@@ -45,6 +45,11 @@ class THW_Premium {
 		THW_Premium_AI_Assist::init();
 		THW_Premium_AI_Explain::init();
 		THW_Premium_Bible_Reader_Explain::init();
+		THW_Premium_Bible_Reader_Explain_Store::init();
+		THW_Premium_Explain_Preload::init();
+		THW_Premium_Explain_Preload_Admin::init();
+		THW_Premium_Explain_Packs::init();
+		THW_Premium_Explain_Packs_Admin::init();
 		THW_Premium_AI_Study_Finder::init();
 		THW_Premium_AI_Ask::init();
 		THW_Premium_Verse_Of_The_Day::init();
@@ -127,9 +132,22 @@ class THW_Premium {
 	}
 
 	/**
+	 * Script handles that should load after the free-plugin preferences helper when available.
+	 *
+	 * @return array<int, string>
+	 */
+	private static function preference_script_deps() {
+		return wp_script_is( 'hwbl-user-preferences', 'registered' )
+			? array( 'hwbl-user-preferences' )
+			: array();
+	}
+
+	/**
 	 * Enqueue premium front-end assets.
 	 */
 	public static function enqueue_assets() {
+		$pref_deps = self::preference_script_deps();
+
 		wp_register_style(
 			'thw-premium',
 			THW_PREMIUM_URL . 'public/css/premium.css',
@@ -140,7 +158,7 @@ class THW_Premium {
 		wp_register_script(
 			'thw-translation-switcher',
 			THW_PREMIUM_URL . 'public/js/translation-switcher.js',
-			array(),
+			$pref_deps,
 			THW_PREMIUM_VERSION,
 			true
 		);
@@ -156,7 +174,7 @@ class THW_Premium {
 		wp_register_script(
 			'thw-ai-explain',
 			THW_PREMIUM_URL . 'public/js/ai-explain.js',
-			array(),
+			$pref_deps,
 			THW_PREMIUM_VERSION,
 			true
 		);
@@ -164,7 +182,7 @@ class THW_Premium {
 		wp_register_script(
 			'thw-ai-study-finder',
 			THW_PREMIUM_URL . 'public/js/ai-study-finder.js',
-			array(),
+			$pref_deps,
 			THW_PREMIUM_VERSION,
 			true
 		);
@@ -172,7 +190,7 @@ class THW_Premium {
 		wp_register_script(
 			'thw-ai-ask',
 			THW_PREMIUM_URL . 'public/js/ai-ask.js',
-			array(),
+			$pref_deps,
 			THW_PREMIUM_VERSION,
 			true
 		);
@@ -241,7 +259,7 @@ class THW_Premium {
 					'error'               => __( 'Could not generate an explanation. Please try again.', 'hidden-word-bible-lessons' ),
 					'rateLimit'           => __( 'You have reached the hourly limit for AI explanations. Please try again later.', 'hidden-word-bible-lessons' ),
 					'noPanel'             => __( 'Could not open the explanation panel. Refresh the page and try again.', 'hidden-word-bible-lessons' ),
-					'userTradition'       => thw_premium_user_tradition_enabled(),
+					'userTradition'       => thw_premium_show_tradition_select(),
 					'traditionStorageKey' => 'thw_ai_tradition_preset',
 					'complianceFlagged'   => __( 'We could not generate an explanation that follows your selected faith tradition’s guidelines. Please review carefully and compare with Scripture and trusted teachers.', 'hidden-word-bible-lessons' ),
 				)
@@ -253,7 +271,7 @@ class THW_Premium {
 			$ai_unavailable = thw_premium_ai_frontend_unavailable_reason();
 			wp_enqueue_style( 'thw-premium' );
 			wp_enqueue_script( 'thw-ai-study-finder' );
-			$ai_note = thw_premium_user_tradition_enabled()
+			$ai_note = thw_premium_show_tradition_select()
 				? __( 'AI Scripture guidance for your topic, shaped by the faith tradition you selected.', 'hidden-word-bible-lessons' )
 				: __( 'AI Scripture guidance for your topic, shaped by your site’s faith tradition settings.', 'hidden-word-bible-lessons' );
 			wp_localize_script(
@@ -275,7 +293,7 @@ class THW_Premium {
 						? $ai_unavailable
 						: __( 'AI is not enabled or configured on this site.', 'hidden-word-bible-lessons' ),
 					'parseFailed'         => __( 'The AI response could not be read. Please try again.', 'hidden-word-bible-lessons' ),
-					'userTradition'       => thw_premium_user_tradition_enabled(),
+					'userTradition'       => thw_premium_show_tradition_select(),
 					'traditionStorageKey' => 'thw_ai_tradition_preset',
 					'disclaimer'          => __( 'AI-generated guidance based on your site’s faith tradition rules. Always compare with Scripture and trusted teachers.', 'hidden-word-bible-lessons' ),
 					'complianceFlagged'   => __( 'We could not generate Scripture guidance that follows your selected faith tradition’s guidelines. Please review carefully and compare with Scripture and trusted teachers.', 'hidden-word-bible-lessons' ),
@@ -289,7 +307,7 @@ class THW_Premium {
 			$ai_unavailable = thw_premium_ai_frontend_unavailable_reason();
 			wp_enqueue_style( 'thw-premium' );
 			wp_enqueue_script( 'thw-ai-ask' );
-			$ai_note = thw_premium_user_tradition_enabled()
+			$ai_note = thw_premium_show_tradition_select()
 				? __( 'AI answer shaped by the faith tradition you selected.', 'hidden-word-bible-lessons' )
 				: __( 'AI answer shaped by your site’s faith tradition settings.', 'hidden-word-bible-lessons' );
 			wp_localize_script(
@@ -311,7 +329,7 @@ class THW_Premium {
 						? $ai_unavailable
 						: __( 'AI is not enabled or configured on this site.', 'hidden-word-bible-lessons' ),
 					'rateLimit'           => __( 'Hourly Ask a Question limit reached. Please try again later.', 'hidden-word-bible-lessons' ),
-					'userTradition'       => thw_premium_user_tradition_enabled(),
+					'userTradition'       => thw_premium_show_tradition_select(),
 					'traditionStorageKey' => 'thw_ai_tradition_preset',
 					'disclaimer'          => __( 'AI-generated guidance based on your site’s faith tradition rules. Always compare with Scripture and trusted teachers.', 'hidden-word-bible-lessons' ),
 					'complianceFlagged'   => __( 'We could not generate an answer that follows your selected faith tradition’s guidelines. Please review carefully and compare with Scripture and trusted teachers.', 'hidden-word-bible-lessons' ),
@@ -367,7 +385,9 @@ class THW_Premium {
 	public static function render_translation_switcher( $lesson_id ) {
 		unset( $lesson_id );
 		$translations = HWBL_Translation_Service::instance()->get_supported_translations();
-		$active       = get_option( 'hwbl_active_translation', 'niv' );
+		$active       = class_exists( 'HWBL_User_Preferences' )
+			? HWBL_User_Preferences::resolve_translation( $translations )
+			: sanitize_key( (string) get_option( 'hwbl_active_translation', 'niv' ) );
 
 		if ( count( $translations ) <= 1 ) {
 			return;
@@ -375,7 +395,7 @@ class THW_Premium {
 		?>
 		<div class="thw-translation-switcher">
 			<label for="thw-translation-select"><?php esc_html_e( 'Translation:', 'hidden-word-bible-lessons' ); ?></label>
-			<select id="thw-translation-select" class="thw-translation-select">
+			<select id="thw-translation-select" class="thw-translation-select" data-thw-translation-select>
 				<?php foreach ( $translations as $slug => $label ) : ?>
 					<option value="<?php echo esc_attr( $slug ); ?>" <?php selected( $active, $slug ); ?>><?php echo esc_html( $label ); ?></option>
 				<?php endforeach; ?>
