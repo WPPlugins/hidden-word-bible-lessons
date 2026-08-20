@@ -4,7 +4,7 @@ Tags: bible, scripture, discipleship, memorization, verse of the day
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 2.2.0
+Stable tag: 2.3.8
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -26,14 +26,16 @@ Hidden Word Bible Lessons helps your church or ministry teach Scripture through 
 * King James Version and World English Bible (public domain) included
 * **Local Bibles** — download free public-domain translations (English, Spanish, French, German, Chinese, and more, including Catholic/Orthodox-scope texts) into your site database for offline reading and search
 * Spaced-repetition memorization (SM-2), Flip cards and other practice modes, and review queue
-* Bible chapter reader with Hello AO audio (no key); memorization “Listen to verse” speaks the exact verse text
+* **Reading plans** — multi-day discipleship plans (anxiety, prayer, identity, gospel share, kids stories, Advent/Lent, and more) with progress tracking, day review navigation, and shortcodes/blocks
+* Bible chapter reader with Hello AO audio (no key); Spanish and Portuguese AO text editions; memorization “Listen to verse” speaks the exact verse text
 * Bible Maps with biblical + modern place labels, passage/book toggle, and verse references
-* Bible Concordance for word/phrase study (Local Bibles offline; NIV/NLT via Biblia when configured)
+* Bible Concordance / Strong’s study tooling (Local Bibles offline; NIV/NLT via Biblia when configured)
 * Optional BYOK: API.Bible, Biblia.com, YouVersion Platform, OpenAI / Claude (or WP AI Connectors)
 * Licensed translation safety: NIV/ESV/NLT and similar wording is not embedded into AI prompts (display-only via API)
 * Verse of the Day, email digests, progress tracking, PDF leader guides
 * Custom scheduling, cohorts, study finder, and ask-a-question tools
-* Companion app support (church directory, app connect, account deletion)
+* Gospel share pages (`/gospel/{id}`), QR/WhatsApp helpers, and optional gospel-response capture with consent
+* Companion app support (church directory, app connect, Sign in with Apple, account deletion)
 * Gutenberg blocks and shortcodes; lesson catalog at `/bible-lesson/`
 
 = Coming soon: iPhone and Android apps =
@@ -55,6 +57,7 @@ Please tell us which phone you wish to test on (iPhone, Android, or both).
 * `[hwbl_bible_map]` — Map biblical places for a verse or chapter (OpenBible geocoding data)
 * `[hwbl_bible_concordance]` — Word/phrase concordance (Local Bibles offline; NIV/NLT via Biblia when configured)
 * `[hwbl_memorize_verse]` / `[hwbl_memorize_reviews]` — Memorize and review
+* `[hwbl_plan_list]` / `[hwbl_plan]` — Browse or open a reading plan (optional `topic` filter)
 * `[hwbl_verse_of_the_day]` / `[hwbl_study_finder]` / `[hwbl_ask_question]` — Daily verse and AI study tools
 * `[hwbl_my_progress]` — Progress and streaks
 
@@ -117,6 +120,10 @@ Yes. Use the shortcode `[hwbl_lesson]` in any page builder text widget or the Gu
 
 Email sales@landtechwebdesigns.com with the subject “The hidden word iphone or andrid app testing program to participate.” and say whether you want to test on iPhone, Android, or both.
 
+= Privacy Policy =
+
+The hub operator’s policy for The Hidden Word (accounts, AI Ask, gospel-response contact details, testimonies, and prayer requests) is published at https://thehiddenword.org/privacy-policy . Church sites that run this plugin process most member data under that church’s own practices; review their privacy information as well.
+
 == Screenshots ==
 
 1. Tabbed lesson view with scripture, context, narrative, echo, and discussion tabs
@@ -126,6 +133,46 @@ Email sales@landtechwebdesigns.com with the subject “The hidden word iphone or
 5. Plugin settings — schedule mode and translation switcher
 
 == Changelog ==
+
+= 2.3.8 =
+* Performance: plan list / outline pages no longer fetch Scripture for every day (fixes slow loads and 504s on Faith Formation & Reading Plans)
+* Reading plans: Previous/Next day review and clickable outline without changing progress (from 2.3.7)
+* Hello AO: Spanish (Reina-Valera 1909, Biblia en Español Sencillo) and Portuguese (Bíblia Livre); fix YLT map; no English audio fallback for non-English AO editions (from 2.3.6)
+* Sign in with Apple RS256 verification; gospel response consent + privacy notice; companion auth polish (from 2.3.4–2.3.5)
+* Rich study-voice plan days, Strong’s tooling, gospel share pages (`/gospel/{id}`), QR/WhatsApp helpers (from 2.3.2–2.3.3)
+* Reading plans CPT + progress/REST/shortcodes/blocks, gospel response + testimony/prayer foundations (from 2.3.0–2.3.1)
+
+= 2.3.7 =
+* Reading plans: review previous days via Previous/Next and a clickable plan outline (progress stays on the current day)
+
+= 2.3.6 =
+* Hello AO: Spanish (Reina-Valera 1909, Biblia en Español Sencillo) and Portuguese (Bíblia Livre) for the Bible reader — text only where AO has no chapter audio
+* Fix Young’s Literal Translation map (`ylt` → `eng_ylt`); non-English editions do not fall back to English chapter audio
+
+= 2.3.5 =
+* Sign in with Apple: verify identity tokens signed with Apple’s RS256 keys (fixes login failures when only ES256 was accepted)
+* Gospel presentation responses: privacy notice, required consent checkbox, and REST rejection without consent
+* Admin hint on Gospel Responses list: review new responses promptly (private CPT + admin email path)
+
+= 2.3.4 =
+* Companion / hub auth polish for Sign in with Apple account create-or-link flows
+* Privacy policy alignment for Apple Hide My Email and opaque Apple user identifiers
+
+= 2.3.3 =
+* Rich Bible study plans: study-voice day template (Open → Text → Heart → Practice) and expanded plan seed topics
+* Plan slug in REST; Faith Formation / Grow surfaces and deep-link paths for plans
+
+= 2.3.2 =
+* Strong’s concordance index data and study tooling for Local Bibles / reader workflows
+* Gospel share pages: public `/gospel/{id}` presentation, QR, WhatsApp/SMS share helpers
+
+= 2.3.1 =
+* Gospel response capture: optional email/location, nearby church match, private `hwbl_gospel_resp` CPT, admin (+ matched church) email notify
+* Testimony and prayer request CPTs with account-scoped create flows and safety report hooks
+
+= 2.3.0 =
+* Reading plans CPT, progress, REST, shortcodes/blocks, digest/push hooks, and sample plan seeds
+* Discipleship outreach foundations (plans + outward sharing scaffolding)
 
 = 2.2.0 =
 * Memorization Flip cards: SM-2 adaptive blank ratio, swipe-to-flip, and “Listen to verse” speaks the exact verse (device/browser TTS) instead of the full chapter
@@ -253,6 +300,21 @@ Email sales@landtechwebdesigns.com with the subject “The hidden word iphone or
 * Gutenberg block and shortcodes
 
 == Upgrade Notice ==
+
+= 2.3.8 =
+Reading plans, gospel share, Strong’s tooling, Spanish/Portuguese Hello AO Bibles, Sign in with Apple fixes, and faster plan list pages (since 2.2.0).
+
+= 2.3.7 =
+Lets you reopen earlier reading-plan days without losing progress.
+
+= 2.3.6 =
+Adds Spanish and Portuguese Hello AO Bibles to the reader; fixes YLT mapping and non-English audio fallback.
+
+= 2.3.5 =
+Fixes Sign in with Apple (RS256), and adds gospel-response consent plus privacy notice on public gospel forms.
+
+= 2.3.0 =
+Adds reading plans, gospel/testimony/prayer outreach features, and related REST surfaces.
 
 = 2.2.0 =
 Improves Flip memorization and Bible Maps, and announces coming iPhone/Android companion apps with a volunteer testing call.
