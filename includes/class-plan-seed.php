@@ -45,6 +45,46 @@ class HWBL_Plan_Seed {
 			self::seed_phase8_rich_plans();
 			$ver = 3;
 		}
+		if ( $ver < 4 ) {
+			self::seed_phase9_life_plans();
+			$ver = 4;
+		}
+		if ( $ver < 5 ) {
+			self::seed_phase10_plans();
+			$ver = 5;
+		}
+		if ( $ver < 6 ) {
+			self::seed_phase11_plans();
+			$ver = 6;
+		}
+		if ( $ver < 7 ) {
+			self::seed_phase12_plans();
+			$ver = 7;
+		}
+		if ( $ver < 8 ) {
+			self::seed_phase13_plans();
+			$ver = 8;
+		}
+		if ( $ver < 9 ) {
+			self::seed_phase14_plans();
+			$ver = 9;
+		}
+		if ( $ver < 10 ) {
+			self::seed_phase15_plans();
+			$ver = 10;
+		}
+		if ( $ver < 11 ) {
+			self::seed_phase16_plans();
+			$ver = 11;
+		}
+		if ( $ver < 12 ) {
+			self::seed_phase17_plans();
+			$ver = 12;
+		}
+		if ( $ver < 13 ) {
+			self::seed_phase18_plans();
+			$ver = 13;
+		}
 		update_option( self::OPT_SEEDED, (string) $ver, false );
 	}
 
@@ -623,6 +663,202 @@ class HWBL_Plan_Seed {
 			return;
 		}
 		foreach ( hwbl_plan_seed_phase8_definitions() as $plan ) {
+			if ( empty( $plan['title'] ) || empty( $plan['days'] ) ) {
+				continue;
+			}
+			self::upsert_plan(
+				(string) $plan['title'],
+				(string) ( $plan['topic'] ?? 'other' ),
+				! empty( $plan['shareable'] ),
+				(array) $plan['days'],
+				(string) ( $plan['excerpt'] ?? '' )
+			);
+		}
+	}
+
+	/**
+	 * Phase 9: life-issues rich plans (health, addiction, finances, DV, doubt, etc.).
+	 */
+	public static function seed_phase9_life_plans() {
+		$path = HWBL_PLUGIN_DIR . 'includes/data/plan-seed-phase9.php';
+		if ( ! is_readable( $path ) ) {
+			return;
+		}
+		require_once $path;
+		if ( ! function_exists( 'hwbl_plan_seed_phase9_definitions' ) ) {
+			return;
+		}
+		foreach ( hwbl_plan_seed_phase9_definitions() as $plan ) {
+			if ( empty( $plan['title'] ) || empty( $plan['days'] ) ) {
+				continue;
+			}
+			self::upsert_plan(
+				(string) $plan['title'],
+				(string) ( $plan['topic'] ?? 'other' ),
+				! empty( $plan['shareable'] ),
+				(array) $plan['days'],
+				(string) ( $plan['excerpt'] ?? '' )
+			);
+		}
+	}
+
+	/**
+	 * Phase 10: upgrade thin samples + parenting / character plans.
+	 */
+	public static function seed_phase10_plans() {
+		$path = HWBL_PLUGIN_DIR . 'includes/data/plan-seed-phase10.php';
+		if ( ! is_readable( $path ) ) {
+			return;
+		}
+		require_once $path;
+		if ( ! function_exists( 'hwbl_plan_seed_phase10_definitions' ) ) {
+			return;
+		}
+		foreach ( hwbl_plan_seed_phase10_definitions() as $plan ) {
+			if ( empty( $plan['title'] ) || empty( $plan['days'] ) ) {
+				continue;
+			}
+			self::upsert_plan(
+				(string) $plan['title'],
+				(string) ( $plan['topic'] ?? 'other' ),
+				! empty( $plan['shareable'] ),
+				(array) $plan['days'],
+				(string) ( $plan['excerpt'] ?? '' )
+			);
+		}
+	}
+
+	/**
+	 * Phase 11: chronological overview + formation themes (waiting, rest, etc.).
+	 */
+	public static function seed_phase11_plans() {
+		$path = HWBL_PLUGIN_DIR . 'includes/data/plan-seed-phase11.php';
+		if ( ! is_readable( $path ) ) {
+			return;
+		}
+		require_once $path;
+		if ( ! function_exists( 'hwbl_plan_seed_phase11_definitions' ) ) {
+			return;
+		}
+		foreach ( hwbl_plan_seed_phase11_definitions() as $plan ) {
+			if ( empty( $plan['title'] ) || empty( $plan['days'] ) ) {
+				continue;
+			}
+			self::upsert_plan(
+				(string) $plan['title'],
+				(string) ( $plan['topic'] ?? 'other' ),
+				! empty( $plan['shareable'] ),
+				(array) $plan['days'],
+				(string) ( $plan['excerpt'] ?? '' )
+			);
+		}
+	}
+
+	/**
+	 * Phase 12: love, community, peace, Spirit, Word, worship, integrity, conflict.
+	 */
+	public static function seed_phase12_plans() {
+		$path = HWBL_PLUGIN_DIR . 'includes/data/plan-seed-phase12.php';
+		if ( ! is_readable( $path ) ) {
+			return;
+		}
+		require_once $path;
+		if ( ! function_exists( 'hwbl_plan_seed_phase12_definitions' ) ) {
+			return;
+		}
+		foreach ( hwbl_plan_seed_phase12_definitions() as $plan ) {
+			if ( empty( $plan['title'] ) || empty( $plan['days'] ) ) {
+				continue;
+			}
+			self::upsert_plan(
+				(string) $plan['title'],
+				(string) ( $plan['topic'] ?? 'other' ),
+				! empty( $plan['shareable'] ),
+				(array) $plan['days'],
+				(string) ( $plan['excerpt'] ?? '' )
+			);
+		}
+	}
+
+	/**
+	 * Phase 13: friendship, caregiving, hospitality, mercy, leadership, etc.
+	 */
+	public static function seed_phase13_plans() {
+		$path = HWBL_PLUGIN_DIR . 'includes/data/plan-seed-phase13.php';
+		if ( ! is_readable( $path ) ) {
+			return;
+		}
+		require_once $path;
+		if ( ! function_exists( 'hwbl_plan_seed_phase13_definitions' ) ) {
+			return;
+		}
+		foreach ( hwbl_plan_seed_phase13_definitions() as $plan ) {
+			if ( empty( $plan['title'] ) || empty( $plan['days'] ) ) {
+				continue;
+			}
+			self::upsert_plan(
+				(string) $plan['title'],
+				(string) ( $plan['topic'] ?? 'other' ),
+				! empty( $plan['shareable'] ),
+				(array) $plan['days'],
+				(string) ( $plan['excerpt'] ?? '' )
+			);
+		}
+	}
+
+	/**
+	 * Phase 14: divorce topic + priority second plans for high-need topics.
+	 */
+	public static function seed_phase14_plans() {
+		self::seed_phase_definitions_file( 14 );
+	}
+
+	/**
+	 * Phase 15: second plans for Hard Places + Life Season leftovers.
+	 */
+	public static function seed_phase15_plans() {
+		self::seed_phase_definitions_file( 15 );
+	}
+
+	/**
+	 * Phase 16: second plans for character and calling topics.
+	 */
+	public static function seed_phase16_plans() {
+		self::seed_phase_definitions_file( 16 );
+	}
+
+	/**
+	 * Phase 17: second plans for love, community, Spirit, Word, and leadership.
+	 */
+	public static function seed_phase17_plans() {
+		self::seed_phase_definitions_file( 17 );
+	}
+
+	/**
+	 * Phase 18: remaining second plans (purity–kids, gospel, foundations, chronological, seasons).
+	 */
+	public static function seed_phase18_plans() {
+		self::seed_phase_definitions_file( 18 );
+	}
+
+	/**
+	 * Load and upsert plans from includes/data/plan-seed-phase{N}.php.
+	 *
+	 * @param int $phase Phase number.
+	 * @return void
+	 */
+	private static function seed_phase_definitions_file( $phase ) {
+		$phase = (int) $phase;
+		$path  = HWBL_PLUGIN_DIR . 'includes/data/plan-seed-phase' . $phase . '.php';
+		if ( ! is_readable( $path ) ) {
+			return;
+		}
+		require_once $path;
+		$fn = 'hwbl_plan_seed_phase' . $phase . '_definitions';
+		if ( ! function_exists( $fn ) ) {
+			return;
+		}
+		foreach ( call_user_func( $fn ) as $plan ) {
 			if ( empty( $plan['title'] ) || empty( $plan['days'] ) ) {
 				continue;
 			}

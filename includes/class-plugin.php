@@ -39,6 +39,13 @@ class HWBL_Plugin {
 		HWBL_Local_Bible_Importer::init();
 		HWBL_Local_Bible_Provider::init();
 		HWBL_Bible_Reader::init();
+		HWBL_Bible_Notes::init();
+		HWBL_Bible_Cross_Refs::init();
+		HWBL_Pastor_Notes::init();
+		HWBL_Book_Intros::init();
+		HWBL_Verse_Tags::init();
+		HWBL_Audio_Cues::init();
+		HWBL_Church_Study_Docs::init();
 		HWBL_Bible_Places::init();
 		HWBL_Bible_Concordance::init();
 		if ( class_exists( 'HWBL_Translation_Comparison' ) ) {
@@ -54,6 +61,12 @@ class HWBL_Plugin {
 		if ( class_exists( 'HWBL_Auth_Apple' ) ) {
 			HWBL_Auth_Apple::init();
 		}
+		if ( class_exists( 'HWBL_Auth_Google' ) ) {
+			HWBL_Auth_Google::init();
+		}
+		if ( class_exists( 'HWBL_Auth_Restore' ) ) {
+			HWBL_Auth_Restore::init();
+		}
 		HWBL_Community_Safety::init();
 		HWBL_CPT_Testimony::init();
 		HWBL_Gospel_Share::init();
@@ -64,6 +77,7 @@ class HWBL_Plugin {
 		HWBL_CPT_Prayer::init();
 		HWBL_Journal_Store::init();
 		HWBL_CPT_Apologetics::init();
+		HWBL_CPT_Foundations::init();
 		HWBL_Account::init();
 		HWBL_Push_Notifications::init();
 		HWBL_Abilities::init();

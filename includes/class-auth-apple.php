@@ -57,7 +57,6 @@ class HWBL_Auth_Apple {
 		$params         = is_array( $params ) ? $params : $request->get_params();
 		$identity_token = isset( $params['identityToken'] ) ? (string) $params['identityToken'] : '';
 		$full_name      = isset( $params['fullName'] ) && is_array( $params['fullName'] ) ? $params['fullName'] : array();
-		$email_hint     = isset( $params['email'] ) ? sanitize_email( (string) $params['email'] ) : '';
 
 		if ( '' === $identity_token ) {
 			return new WP_Error(
@@ -72,8 +71,7 @@ class HWBL_Auth_Apple {
 			return $claims;
 		}
 
-		$sub   = isset( $claims['sub'] ) ? sanitize_text_field( (string) $claims['sub'] ) : '';
-		$email = isset( $claims['email'] ) ? sanitize_email( (string) $claims['email'] ) : $email_hint;
+		$sub = isset( $claims['sub'] ) ? sanitize_text_field( (string) $claims['sub'] ) : '';
 		if ( '' === $sub ) {
 			return new WP_Error(
 				'hwbl_apple_sub_missing',
@@ -82,21 +80,26 @@ class HWBL_Auth_Apple {
 			);
 		}
 
-		$user = self::find_user_by_apple_sub( $sub );
-		if ( ! $user && $email ) {
-			$by_email = get_user_by( 'email', $email );
-			if ( $by_email instanceof WP_User ) {
-				$user = $by_email;
-				update_user_meta( $user->ID, self::META_SUB, $sub );
-			}
+		// The request body's email is not an identity. Only a verified token claim is.
+		$email = self::email_from_verified_claims( $claims );
+		if ( is_wp_error( $email ) ) {
+			return $email;
 		}
 
+		$user = self::find_user_by_apple_sub( $sub );
 		if ( ! $user ) {
-			if ( ! $email ) {
+			if ( '' === $email ) {
 				return new WP_Error(
 					'hwbl_apple_email_required',
-					__( 'Apple did not share an email for this sign-in. Use website connect, or try again and allow email sharing.', 'hidden-word-bible-lessons' ),
+					__( 'Apple did not share a verified email for this sign-in. Use website connect, or try again and allow email sharing.', 'hidden-word-bible-lessons' ),
 					array( 'status' => 400 )
+				);
+			}
+			if ( email_exists( $email ) ) {
+				return new WP_Error(
+					'hwbl_apple_email_exists',
+					__( 'An account with this email already exists. Sign in on the website with your password. Sign in with Apple does not take over that account.', 'hidden-word-bible-lessons' ),
+					array( 'status' => 409 )
 				);
 			}
 			$user = self::create_user_from_apple( $email, $sub, $full_name );
@@ -200,6 +203,47 @@ class HWBL_Auth_Apple {
 	}
 
 	/**
+	 * Email from a verified Apple ID-token claim, or empty when the token has none.
+	 *
+	 * @param array<string, mixed> $claims JWT claims.
+	 * @return string|WP_Error
+	 */
+	private static function email_from_verified_claims( array $claims ) {
+		if ( ! isset( $claims['email'] ) || '' === trim( (string) $claims['email'] ) ) {
+			return '';
+		}
+		$email = sanitize_email( (string) $claims['email'] );
+		if ( ! is_email( $email ) ) {
+			return new WP_Error(
+				'hwbl_apple_email_invalid',
+				__( 'Apple token email is invalid.', 'hidden-word-bible-lessons' ),
+				array( 'status' => 401 )
+			);
+		}
+		if ( ! self::claim_is_true( isset( $claims['email_verified'] ) ? $claims['email_verified'] : null ) ) {
+			return new WP_Error(
+				'hwbl_apple_email_unverified',
+				__( 'Apple has not verified this email address.', 'hidden-word-bible-lessons' ),
+				array( 'status' => 401 )
+			);
+		}
+		return $email;
+	}
+
+	/**
+	 * True for boolean true and the string "true" Apple sends.
+	 *
+	 * @param mixed $value Claim value.
+	 * @return bool
+	 */
+	private static function claim_is_true( $value ) {
+		if ( true === $value || 1 === $value ) {
+			return true;
+		}
+		return is_string( $value ) && in_array( strtolower( $value ), array( 'true', '1' ), true );
+	}
+
+	/**
 	 * @param string $sub Apple subject.
 	 * @return WP_User|null
 	 */
@@ -221,6 +265,11 @@ class HWBL_Auth_Apple {
 	 * @return WP_User|WP_Error
 	 */
 	private static function create_user_from_apple( $email, $sub, $full_name ) {
+		$disposable = HWBL_Disposable_Email::reject_if_disposable( $email );
+		if ( $disposable ) {
+			return $disposable;
+		}
+
 		$login = sanitize_user( strstr( $email, '@', true ) ?: ( 'apple_' . substr( md5( $sub ), 0, 8 ) ), true );
 		if ( username_exists( $login ) ) {
 			$login = 'apple_' . substr( md5( $sub . $email ), 0, 12 );
@@ -240,6 +289,9 @@ class HWBL_Auth_Apple {
 			)
 		);
 		update_user_meta( $user_id, self::META_SUB, $sub );
+		if ( class_exists( 'HWBL_Usage_Report' ) ) {
+			HWBL_Usage_Report::stamp_source( (int) $user_id, 'apple' );
+		}
 		$user = get_userdata( $user_id );
 		return $user instanceof WP_User ? $user : new WP_Error( 'hwbl_apple_user', __( 'Could not create user.', 'hidden-word-bible-lessons' ), array( 'status' => 500 ) );
 	}
