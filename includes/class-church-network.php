@@ -842,13 +842,9 @@ class HWBL_Church_Network {
 			'hwbl_app_store_android_url',
 			(string) get_option( 'hwbl_app_store_android_url', '' )
 		);
-		$escaped_deep = esc_url( $deep );
-
 		echo '<!DOCTYPE html><html><head><meta charset="utf-8" />';
 		echo '<meta name="viewport" content="width=device-width, initial-scale=1" />';
 		echo '<title>' . esc_html__( 'Open Hidden Word', 'hidden-word-bible-lessons' ) . '</title>';
-		$qr_js   = esc_url( HWBL_PLUGIN_URL . 'assets/js/qrcode-generator.min.js' );
-		$qr_boot = esc_url( HWBL_PLUGIN_URL . 'assets/js/hwbl-admin-qr.js' );
 
 		echo '<style>
 			body{font-family:-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif;margin:0;background:#f6f1e8;color:#1f2a2e}
@@ -863,8 +859,8 @@ class HWBL_Church_Network {
 			.qr{display:flex;justify-content:center;margin:1.25rem 0}
 			.toast{min-height:1.25rem;font-size:.9rem;color:#2f6f4e;font-weight:600}
 		</style>';
-		echo '<script src="' . $qr_js . '"></script>';
-		echo '<script src="' . $qr_boot . '"></script>';
+		echo '<script src="' . esc_url( HWBL_PLUGIN_URL . 'assets/js/qrcode-generator.min.js' ) . '"></script>';
+		echo '<script src="' . esc_url( HWBL_PLUGIN_URL . 'assets/js/hwbl-admin-qr.js' ) . '"></script>';
 		if ( $site_url ) {
 			// Try native app once; keep page visible so installers can copy code / scan QR.
 			echo '<script>
@@ -898,7 +894,7 @@ class HWBL_Church_Network {
 			echo '<p>' . esc_html__( 'Opening the companion app for your church. If nothing happens, install the app, then use the code or Open app button.', 'hidden-word-bible-lessons' ) . '</p>';
 			echo '<p class="meta">' . esc_html( $site_url ) . '</p>';
 			echo '<div class="qr" data-hwbl-qr="' . esc_attr( $deep ) . '" data-hwbl-qr-size="5" data-hwbl-qr-alt="' . esc_attr__( 'QR code to open this church in Hidden Word', 'hidden-word-bible-lessons' ) . '"></div>';
-			echo '<a class="btn primary" href="' . $escaped_deep . '">' . esc_html__( 'Open app', 'hidden-word-bible-lessons' ) . '</a>';
+			echo '<a class="btn primary" href="' . esc_url( $deep, array( 'hwbl', 'exp', 'exps' ) ) . '">' . esc_html__( 'Open app', 'hidden-word-bible-lessons' ) . '</a>';
 			if ( $join_code ) {
 				echo '<p>' . esc_html__( 'New install? After downloading, enter this church code in the app:', 'hidden-word-bible-lessons' ) . '</p>';
 				echo '<p class="code" id="hwbl-join-code">' . esc_html( $join_code ) . '</p>';

@@ -122,7 +122,9 @@ class THW_Premium_Explain_Packs_Admin {
 					'tokenCleared'  => __( 'GitHub token cleared.', 'hidden-word-bible-lessons' ),
 					'publishOk'     => __( 'Published to GitHub Release and catalog updated.', 'hidden-word-bible-lessons' ),
 					'publishNeed'   => __( 'Export a pack until status is ready, then publish.', 'hidden-word-bible-lessons' ),
+					/* translators: %1$s: number of missing explanations. %2$s: Bible translation. %3$s: tradition. %4$s: passage scope (verse or chapter). */
 					'fillGapsConfirm' => __( 'Generate %1$s missing %2$s · %3$s · %4$s explains? Already-saved rows are left alone. You will be taken to Preload Explains to watch progress.', 'hidden-word-bible-lessons' ),
+					/* translators: %s: comma-separated sample of the first missing passages. */
 					'fillGapsSamples' => __( 'First missing: %s', 'hidden-word-bible-lessons' ),
 					'fillGapsBusy'  => __( 'A preload job is already running. Pause or finish it first.', 'hidden-word-bible-lessons' ),
 					'fillGapsNeedSelection' => __( 'Click “Select gaps” on an incomplete inventory row first.', 'hidden-word-bible-lessons' ),

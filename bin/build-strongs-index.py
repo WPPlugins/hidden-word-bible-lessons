@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import argparse
-import gzip
 import json
 from pathlib import Path
 
@@ -56,11 +55,13 @@ def main() -> int:
     h_ci = {k: v for k, v in ci.items() if str(k).startswith("H")}
     g_ci = {k: v for k, v in ci.items() if str(k).startswith("G")}
     for name, payload in (
-        ("occurrences-h.json.gz", h_ci),
-        ("occurrences-g.json.gz", g_ci),
+        ("occurrences-h.json", h_ci),
+        ("occurrences-g.json", g_ci),
     ):
-        with gzip.open(out_dir / name, "wt", encoding="utf-8") as handle:
-            json.dump(payload, handle, ensure_ascii=False, separators=(",", ":"))
+        (out_dir / name).write_text(
+            json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
+            encoding="utf-8",
+        )
 
     english = {}
     for eng, pairs in e2s.items():

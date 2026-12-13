@@ -1,4 +1,5 @@
 <?php
+// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Vendored WebAuthn library. Exceptions are not HTML output.
 
 namespace lbuchs\WebAuthn\Attestation;
 use lbuchs\WebAuthn\WebAuthnException;

@@ -428,7 +428,9 @@ class HWBL_Bible_Concordance {
 				'strongsHint'   => __( 'Strong\'s number concordance (public domain).', 'hidden-word-bible-lessons' ),
 				'openReader'    => __( 'Open in Bible reader', 'hidden-word-bible-lessons' ),
 				'compare'       => __( 'Compare', 'hidden-word-bible-lessons' ),
+				/* translators: %d: number of search matches. */
 				'resultsLabel'  => __( '%d matches', 'hidden-word-bible-lessons' ),
+				/* translators: %1$d: first result in the current page. %2$d: last result in the current page. */
 				'pageLabel'     => __( 'Showing %1$d–%2$d', 'hidden-word-bible-lessons' ),
 				'prev'          => __( 'Previous', 'hidden-word-bible-lessons' ),
 				'next'          => __( 'Next', 'hidden-word-bible-lessons' ),

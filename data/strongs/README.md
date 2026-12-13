@@ -6,7 +6,7 @@ Public-domain Strong's Exhaustive Concordance (1890) lexicon plus an occurrence 
 
 - `lexicon.json` — lemma, transliteration, primary gloss
 - `english-index.json` — English word → Strong's numbers
-- `occurrences-h.json.gz` / `occurrences-g.json.gz` — number → verse references
+- `occurrences-h.json` / `occurrences-g.json` — number → verse references
 - `meta.json` — attribution
 
 ## Regenerate

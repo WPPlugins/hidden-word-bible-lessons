@@ -109,7 +109,7 @@ class HWBL_Bible_Places {
 				<?php esc_html_e( 'Locations mentioned in this lesson passage. Switch to Whole book or Journey mode on the map for a broader view.', 'hidden-word-bible-lessons' ); ?>
 			</p>
 			<?php
-			echo self::render_shortcode( // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- shortcode returns escaped HTML.
+			$places_markup = self::render_shortcode(
 				array(
 					'book'    => $book_id,
 					'chapter' => $chapter,
@@ -118,6 +118,7 @@ class HWBL_Bible_Places {
 					'height'  => 360,
 				)
 			);
+			echo $places_markup; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- render_shortcode() returns escaped HTML.
 			?>
 		</section>
 		<?php

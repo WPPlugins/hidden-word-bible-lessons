@@ -48,7 +48,7 @@ class HWBL_Bible_Cross_Refs {
 	}
 
 	/**
-	 * Load index (gzip preferred).
+	 * Load index (plain JSON, gzip fallback for older installs).
 	 *
 	 * @return array<string, array<int, array<string, mixed>>>
 	 */
@@ -60,17 +60,11 @@ class HWBL_Bible_Cross_Refs {
 		$gz   = $dir . 'index.json.gz';
 		$json = $dir . 'index.json';
 		$raw  = '';
-		if ( is_readable( $gz ) ) {
-			$raw = (string) file_get_contents( $gz );
-			if ( function_exists( 'gzdecode' ) ) {
-				$decoded = @gzdecode( $raw ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
-				$raw     = false !== $decoded ? (string) $decoded : '';
-			} else {
-				$raw = '';
-			}
-		}
-		if ( '' === $raw && is_readable( $json ) ) {
+		if ( is_readable( $json ) ) {
 			$raw = (string) file_get_contents( $json );
+		} elseif ( is_readable( $gz ) && function_exists( 'gzdecode' ) ) {
+			$decoded = @gzdecode( (string) file_get_contents( $gz ) ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+			$raw     = false !== $decoded ? (string) $decoded : '';
 		}
 		$data        = $raw ? json_decode( $raw, true ) : null;
 		self::$index = is_array( $data ) ? $data : array();

@@ -50,9 +50,10 @@ class HWBL_Bible_Strongs {
 	 * @return bool
 	 */
 	public static function is_available() {
-		return is_readable( self::data_dir() . 'lexicon.json' )
-			&& is_readable( self::data_dir() . 'occurrences-h.json.gz' )
-			&& is_readable( self::data_dir() . 'occurrences-g.json.gz' );
+		$dir = self::data_dir();
+		return is_readable( $dir . 'lexicon.json' )
+			&& ( is_readable( $dir . 'occurrences-h.json' ) || is_readable( $dir . 'occurrences-h.json.gz' ) )
+			&& ( is_readable( $dir . 'occurrences-g.json' ) || is_readable( $dir . 'occurrences-g.json.gz' ) );
 	}
 
 	/**
@@ -400,20 +401,25 @@ class HWBL_Bible_Strongs {
 			return self::$occurrences[ $pack ];
 		}
 
-		$file = self::data_dir() . ( 'H' === $pack ? 'occurrences-h.json.gz' : 'occurrences-g.json.gz' );
-		if ( ! is_readable( $file ) ) {
-			self::$occurrences[ $pack ] = array();
-			return self::$occurrences[ $pack ];
-		}
-
-		$raw = function_exists( 'gzfile' ) ? implode( '', (array) gzfile( $file ) ) : '';
-		if ( '' === $raw && function_exists( 'gzopen' ) ) {
-			$zh = gzopen( $file, 'rb' );
-			if ( $zh ) {
-				while ( ! gzeof( $zh ) ) {
-					$raw .= gzread( $zh, 8192 );
+		$stem = self::data_dir() . ( 'H' === $pack ? 'occurrences-h.json' : 'occurrences-g.json' );
+		$raw  = '';
+		if ( is_readable( $stem ) ) {
+			$raw = (string) file_get_contents( $stem );
+		} else {
+			$file = $stem . '.gz';
+			if ( ! is_readable( $file ) ) {
+				self::$occurrences[ $pack ] = array();
+				return self::$occurrences[ $pack ];
+			}
+			$raw = function_exists( 'gzfile' ) ? implode( '', (array) gzfile( $file ) ) : '';
+			if ( '' === $raw && function_exists( 'gzopen' ) ) {
+				$zh = gzopen( $file, 'rb' );
+				if ( $zh ) {
+					while ( ! gzeof( $zh ) ) {
+						$raw .= gzread( $zh, 8192 );
+					}
+					gzclose( $zh );
 				}
-				gzclose( $zh );
 			}
 		}
 
