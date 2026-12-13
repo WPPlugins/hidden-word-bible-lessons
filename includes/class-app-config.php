@@ -124,6 +124,11 @@ class HWBL_App_Config {
 			$store_and = (string) get_option( HWBL_Church_Network::OPT_ANDROID_STORE, '' );
 		}
 
+		$translations = array();
+		if ( class_exists( 'HWBL_User_Preferences' ) ) {
+			$translations = HWBL_User_Preferences::get_available_translations();
+		}
+
 		return array(
 			'name'           => (string) get_bloginfo( 'name' ),
 			'siteUrl'        => $site_url,
@@ -167,6 +172,7 @@ class HWBL_App_Config {
 			'connectUrl'   => class_exists( 'HWBL_App_Connect' )
 				? HWBL_App_Connect::connect_url()
 				: untrailingslashit( $site_url ) . '/app/connect',
+			'translations' => is_array( $translations ) ? $translations : array(),
 		);
 	}
 

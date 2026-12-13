@@ -83,6 +83,8 @@ class HWBL_Plugin {
 		HWBL_Abilities::init();
 		HWBL_Command_Palette::init();
 		HWBL_Email_Verification::init();
+		HWBL_Disposable_Email::init();
+		HWBL_Usage_Report::init();
 		new HWBL_Translation_Service();
 		new HWBL_Shortcodes();
 		new HWBL_Blocks();

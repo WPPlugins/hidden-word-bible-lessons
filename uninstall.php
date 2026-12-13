@@ -84,7 +84,7 @@ function hwbl_run_uninstall() {
 	foreach ( array(
 		'kjv', 'asv', 'web', 'bsb', 'bbe', 'ylt', 'dby', 'gnv', 'lsv', 'dra', 'cpdv',
 		'jps', 'brenton', 'webo', 'erv',
-		'rv1909', 'se1865', 'torresamat', 'spablm', 'vulgate', 'crampon', 'segond', 'luther1912', 'luther1545',
+		'rv1909', 'se1865', 'torresamat', 'spablm', 'ntbt', 'vulgate', 'crampon', 'segond', 'luther1912', 'luther1545',
 		'cuvs', 'cuvt', 'almeida', 'synodal', 'diodati',
 		'wlc', 'lxx', 'tr', 'byz',
 	) as $hwbl_local_slug ) {

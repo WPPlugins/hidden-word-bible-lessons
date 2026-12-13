@@ -294,6 +294,8 @@ class HWBL_Local_Bible_Importer {
 			$ext = preg_match( '/\.zip(\?|$)/i', $url ) ? 'zip' : 'xml';
 		} elseif ( 'theword_ont' === $source ) {
 			$ext = 'ont';
+		} elseif ( 'ntbt_json' === $source ) {
+			$ext = 'zip';
 		} else {
 			$ext = 'json';
 		}
@@ -606,6 +608,9 @@ class HWBL_Local_Bible_Importer {
 		if ( 'theword_ont' === $source ) {
 			return self::parse_theword_ont( $path );
 		}
+		if ( 'ntbt_json' === $source || 'ntbt' === $slug ) {
+			return self::parse_ntbt_json( $path );
+		}
 		return self::parse_supersearch_json( $path, $slug );
 	}
 
@@ -728,7 +733,12 @@ class HWBL_Local_Bible_Importer {
 		}
 
 		$ua = 'Mozilla/5.0 (compatible; HiddenWordBibleLessons/' . ( defined( 'HWBL_VERSION' ) ? HWBL_VERSION : '1.0' ) . '; +https://thehiddenword.org)';
-		$ua_filter = static function ( $args ) use ( $ua ) {
+		$referer = '';
+		if ( false !== strpos( $url, 'bibliatodo.com' ) ) {
+			$ua      = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
+			$referer = 'https://accounts.bibliatodo.com/';
+		}
+		$ua_filter = static function ( $args ) use ( $ua, $referer ) {
 			if ( ! is_array( $args ) ) {
 				$args = array();
 			}
@@ -737,6 +747,9 @@ class HWBL_Local_Bible_Importer {
 				$args['headers'] = array();
 			}
 			$args['headers']['Accept'] = '*/*';
+			if ( $referer ) {
+				$args['headers']['Referer'] = $referer;
+			}
 			return $args;
 		};
 		add_filter( 'http_request_args', $ua_filter, 10, 1 );
@@ -751,8 +764,11 @@ class HWBL_Local_Bible_Importer {
 					'sslverify'   => true,
 					'redirection' => 5,
 					'user-agent'  => $ua,
-					'headers'     => array(
-						'Accept' => '*/*',
+					'headers'     => array_filter(
+						array(
+							'Accept'  => '*/*',
+							'Referer' => $referer,
+						)
 					),
 				)
 			);
@@ -846,6 +862,102 @@ class HWBL_Local_Bible_Importer {
 		}
 
 		return $out;
+	}
+
+	/**
+	 * Parse BibliaTodo NTBT schema-3 JSON (or the official zip that contains it).
+	 *
+	 * @param string $path Local JSON or zip path.
+	 * @return array<int, array{book_id:int,chapter:int,verse:int,text:string}>|WP_Error
+	 */
+	public static function parse_ntbt_json( $path ) {
+		$raw = self::read_ntbt_json_bytes( $path );
+		if ( is_wp_error( $raw ) ) {
+			return $raw;
+		}
+
+		$data = json_decode( $raw, true );
+		if ( ! is_array( $data ) || empty( $data['libros'] ) || ! is_array( $data['libros'] ) ) {
+			return new WP_Error( 'hwbl_parse', 'invalid_ntbt_json' );
+		}
+
+		$out = array();
+		foreach ( $data['libros'] as $book ) {
+			if ( ! is_array( $book ) ) {
+				continue;
+			}
+			$book_id = HWBL_Books::get_id_by_usfm( (string) ( $book['codigo'] ?? '' ) );
+			if ( $book_id < 1 ) {
+				continue;
+			}
+			$chapters = isset( $book['capitulos'] ) && is_array( $book['capitulos'] ) ? $book['capitulos'] : array();
+			foreach ( $chapters as $chapter_row ) {
+				if ( ! is_array( $chapter_row ) ) {
+					continue;
+				}
+				$chapter = (int) ( $chapter_row['numero'] ?? 0 );
+				$verses  = isset( $chapter_row['versiculos'] ) && is_array( $chapter_row['versiculos'] ) ? $chapter_row['versiculos'] : array();
+				foreach ( $verses as $verse_row ) {
+					if ( ! is_array( $verse_row ) ) {
+						continue;
+					}
+					$verse = (int) ( $verse_row['numero'] ?? 0 );
+					$text  = self::clean_verse_text( (string) ( $verse_row['texto'] ?? '' ) );
+					if ( $chapter < 1 || $verse < 1 || '' === $text ) {
+						continue;
+					}
+					$out[] = array(
+						'book_id' => $book_id,
+						'chapter' => $chapter,
+						'verse'   => $verse,
+						'text'    => $text,
+					);
+				}
+			}
+		}
+
+		return $out;
+	}
+
+	/**
+	 * Read NTBT.json bytes from a zip or a raw JSON file.
+	 *
+	 * @param string $path Local path.
+	 * @return string|WP_Error
+	 */
+	private static function read_ntbt_json_bytes( $path ) {
+		if ( preg_match( '/\.zip$/i', (string) $path ) ) {
+			if ( ! class_exists( 'ZipArchive' ) ) {
+				return new WP_Error( 'hwbl_parse', 'ziparchive_unavailable' );
+			}
+			$zip = new ZipArchive();
+			if ( true !== $zip->open( $path ) ) {
+				return new WP_Error( 'hwbl_parse', 'zip_open_failed' );
+			}
+			$json = '';
+			for ( $i = 0; $i < $zip->numFiles; $i++ ) {
+				$name = $zip->getNameIndex( $i );
+				if ( ! is_string( $name ) || ! preg_match( '/NTBT\.json$/i', $name ) ) {
+					continue;
+				}
+				$chunk = $zip->getFromIndex( $i );
+				if ( is_string( $chunk ) && '' !== $chunk ) {
+					$json = $chunk;
+					break;
+				}
+			}
+			$zip->close();
+			if ( '' === $json ) {
+				return new WP_Error( 'hwbl_parse', 'ntbt_json_missing' );
+			}
+			return $json;
+		}
+
+		$raw = file_get_contents( $path ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+		if ( false === $raw || '' === $raw ) {
+			return new WP_Error( 'hwbl_parse', 'empty_file' );
+		}
+		return $raw;
 	}
 
 	/**

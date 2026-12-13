@@ -187,12 +187,41 @@
 	margin-bottom: 1rem;
 }
 
+.hwbl-plan__intro {
+	margin: 0 0 1.75rem;
+	padding: 0.15rem 0 0.15rem 1rem;
+	border-left: 3px solid rgba(26, 82, 118, 0.45);
+}
+
+.hwbl-plan__intro-label,
+.hwbl-plan-day__kicker {
+	margin: 0 0 0.65rem;
+	font-size: 0.78rem;
+	font-weight: 700;
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+}
+
+.hwbl-plan__intro-body > :first-child {
+	margin-top: 0;
+}
+
+.hwbl-plan__intro-body > :last-child {
+	margin-bottom: 0;
+}
+
 .hwbl-plan__actions {
 	margin-bottom: 1.25rem;
 }
 
 .hwbl-plan-day__complete-wrap {
 	margin: 0.75rem 0 1rem;
+}
+
+.hwbl-plan-day__complete-wrap--footer {
+	margin: 1.5rem 0 0.5rem;
+	padding-top: 1rem;
+	border-top: 1px solid rgba(0, 0, 0, 0.08);
 }
 
 .hwbl-plan-day__complete-hint {
@@ -208,8 +237,9 @@
 }
 
 .hwbl-plan-day {
-	padding: 1rem 0;
-	border-top: 1px solid rgba(0, 0, 0, 0.1);
+	margin-top: 0.25rem;
+	padding: 1.25rem 0 1rem;
+	border-top: 2px solid rgba(26, 82, 118, 0.35);
 }
 
 .hwbl-plan-day__verse {
@@ -363,7 +393,9 @@
 	margin-top: 1.5rem;
 }
 
-.hwbl-plan__days {
+.hwbl-plan__days,
+.entry-content ul.hwbl-plan__days,
+.entry-content ol.hwbl-plan__days {
 	margin: 0.75rem 0 0;
 	padding: 0;
 	list-style: none;

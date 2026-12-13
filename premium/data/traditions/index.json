@@ -62,13 +62,13 @@
   "sbc": {
     "label": "Southern Baptist Convention",
     "file": "sbc.json",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "extends": "evangelical"
   },
   "baptist": {
     "label": "Baptist (general)",
     "file": "baptist.json",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "extends": "evangelical"
   },
   "lutheran": {

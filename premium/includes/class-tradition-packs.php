@@ -254,8 +254,8 @@ class THW_Premium_Tradition_Packs {
 	/**
 	 * Build a compact doctrine digest for system instructions.
 	 *
-	 * Always includes framing + general gates. Adds topic-matched sources/stances
-	 * when topics are detected; if none detected, includes a short general stance sample.
+	 * Always includes framing + general gates. Adds sources and stances only when
+	 * the passage or question actually matches that topic.
 	 *
 	 * @param array<string, mixed>|null $pack           Pack data.
 	 * @param string                    $context_text   Lesson or query text.
@@ -322,12 +322,9 @@ class THW_Premium_Tradition_Packs {
 		$matched_sources = array();
 		foreach ( $sources as $source ) {
 			$source_topics = isset( $source['topics'] ) && is_array( $source['topics'] ) ? $source['topics'] : array();
-			if ( empty( $topics ) || array_intersect( $topics, $source_topics ) ) {
+			if ( ! empty( $topics ) && array_intersect( $topics, $source_topics ) ) {
 				$matched_sources[] = $source;
 			}
-		}
-		if ( empty( $matched_sources ) && ! empty( $sources ) && empty( $topics ) ) {
-			$matched_sources = array_slice( $sources, 0, 2 );
 		}
 		$matched_sources = array_slice( $matched_sources, 0, self::MAX_SOURCES );
 
@@ -350,30 +347,8 @@ class THW_Premium_Tradition_Packs {
 			if ( ! empty( $exclude_topics ) && in_array( $topic, $exclude_topics, true ) ) {
 				continue;
 			}
-			if ( empty( $topics ) || in_array( $topic, $topics, true ) ) {
+			if ( ! empty( $topics ) && in_array( $topic, $topics, true ) ) {
 				$matched_stances[] = $row;
-			}
-		}
-		if ( empty( $matched_stances ) && ! empty( $stances ) && empty( $topics ) ) {
-			// Always-on: include core stances even without keyword hits.
-			foreach ( array( 'scripture_authority', 'salvation', 'baptism', 'marriage' ) as $core ) {
-				if ( ! empty( $exclude_topics ) && in_array( $core, $exclude_topics, true ) ) {
-					continue;
-				}
-				foreach ( $stances as $row ) {
-					if ( isset( $row['topic'] ) && $core === $row['topic'] ) {
-						$matched_stances[] = $row;
-					}
-				}
-			}
-			if ( empty( $matched_stances ) ) {
-				foreach ( array_slice( $stances, 0, 3 ) as $row ) {
-					$topic = isset( $row['topic'] ) ? (string) $row['topic'] : '';
-					if ( '' !== $topic && ! empty( $exclude_topics ) && in_array( $topic, $exclude_topics, true ) ) {
-						continue;
-					}
-					$matched_stances[] = $row;
-				}
 			}
 		}
 		$matched_stances = array_slice( $matched_stances, 0, self::MAX_STANCES );
@@ -398,7 +373,11 @@ class THW_Premium_Tradition_Packs {
 			}
 		}
 
-		$lines[] = 'Output contract: Name the tradition. If a gate matches the user question or lesson theme, give a clear Yes/No/Conditional/Pastoral/Silence stance and list required conditions or next steps. When Cited references are listed above, you MUST include those exact identifiers in the answer. Never invent primary sources or documents from a different tradition beyond the digests and cited identifiers above. Prefer the provided Bible lesson text for verse claims.';
+		if ( empty( $matched_stances ) ) {
+			$lines[] = 'No doctrinal gate matched this passage. Do not insert baptism, marriage, divorce, ordinance, or church-polity teaching.';
+		}
+
+		$lines[] = 'Output contract: Apply a doctrinal gate only when the Bible passage or the visitor\'s question is about that subject. A devotional, a plan topic, or the reader\'s circumstances do not by themselves make a gate apply. When a gate does apply, name the tradition, give a clear Yes/No/Conditional/Pastoral/Silence stance, list required conditions, and include the Cited references listed above for that topic. Never invent primary sources or documents from a different tradition. Prefer the provided Bible text for verse claims.';
 
 		$text = implode( "\n", $lines );
 		$hash = md5( $text );
@@ -409,6 +388,100 @@ class THW_Premium_Tradition_Packs {
 			'topics'    => $topics,
 			'checklist' => implode( "\n", $check ),
 		);
+	}
+
+	/**
+	 * Drop tradition asides the passage does not teach.
+	 *
+	 * Cached studies can still recite baptism or a marriage confession on a
+	 * grief verse. Remove those sentences when the verse text does not match.
+	 *
+	 * @param string $html    Study or explanation HTML.
+	 * @param string $context Verse reference and text, not the devotional body.
+	 * @return string
+	 */
+	public static function strip_offtopic_tradition_html( $html, $context ) {
+		$html = (string) $html;
+		if ( '' === trim( wp_strip_all_tags( $html ) ) ) {
+			return $html;
+		}
+
+		$topics     = self::detect_topics( $context );
+		$ordinances = array( 'baptism', 'lords_supper', 'eucharist', 'sacraments', 'spirit_baptism' );
+		$family     = array( 'marriage', 'divorce', 'remarriage', 'sexuality' );
+
+		if ( ! array_intersect( $ordinances, $topics ) ) {
+			$html = preg_replace( '/,?\s+and believer[\x{2019}\']s baptism\b[^.]*/u', '', $html );
+			$html = self::strip_matching_sentences( $html, '/\bbaptis/i' );
+		}
+		if ( ! array_intersect( $family, $topics ) ) {
+			$family_pattern = '/For a Southern Baptist understanding|Baptist Faith|BF\s*(?:&|&amp;)\s*M|biblical grounds|one man and one woman|lifelong covenant/i';
+			$html           = self::strip_matching_paragraphs( $html, $family_pattern );
+		}
+
+		$html = preg_replace( '/<p\b[^>]*>\s*<\/p>/i', '', (string) $html );
+		return is_string( $html ) ? $html : '';
+	}
+
+	/**
+	 * Remove a whole paragraph when any of it matches.
+	 *
+	 * Confession recitals such as "Art. XVIII" break sentence splitting, so the
+	 * paragraph has to go together.
+	 *
+	 * @param string $html    HTML.
+	 * @param string $pattern Regex with delimiters.
+	 * @return string
+	 */
+	private static function strip_matching_paragraphs( $html, $pattern ) {
+		if ( false === stripos( $html, '<p' ) ) {
+			return self::strip_matching_sentences( $html, $pattern );
+		}
+		$replaced = preg_replace_callback(
+			'/(<p\b[^>]*>)(.*?)(<\/p>)/is',
+			static function ( $matches ) use ( $pattern ) {
+				return preg_match( $pattern, $matches[2] ) ? '' : $matches[0];
+			},
+			$html
+		);
+		return is_string( $replaced ) ? $replaced : $html;
+	}
+
+	/**
+	 * Remove sentences that match a pattern, including inside paragraphs.
+	 *
+	 * @param string $html    HTML.
+	 * @param string $pattern Regex with delimiters.
+	 * @return string
+	 */
+	private static function strip_matching_sentences( $html, $pattern ) {
+		$strip = static function ( $text ) use ( $pattern ) {
+			$sentences = preg_split( '/(?<=[.!?])\s+/', (string) $text );
+			$kept      = array();
+			foreach ( (array) $sentences as $sentence ) {
+				if ( '' !== trim( (string) $sentence ) && ! preg_match( $pattern, (string) $sentence ) ) {
+					$kept[] = $sentence;
+				}
+			}
+			return trim( implode( ' ', $kept ) );
+		};
+
+		if ( false !== stripos( $html, '<p' ) ) {
+			$replaced = preg_replace_callback(
+				'/(<p\b[^>]*>)(.*?)(<\/p>)/is',
+				static function ( $matches ) use ( $strip ) {
+					$inner = $strip( $matches[2] );
+					if ( '' === $inner ) {
+						return '';
+					}
+					return $matches[1] . $inner . $matches[3];
+				},
+				$html
+			);
+			return is_string( $replaced ) ? $replaced : $html;
+		}
+
+		return $strip( $html );
 	}
 
 	/**

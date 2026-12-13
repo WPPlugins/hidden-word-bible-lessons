@@ -34,6 +34,7 @@ class HWBL_CPT_Plan {
 			'marriage',
 			'parenting',
 			'divorce',
+			'divorce-recovery',
 			'new-believer',
 			'chronological',
 			'gospel',
@@ -541,13 +542,14 @@ class HWBL_CPT_Plan {
 				$days
 			);
 		}
+		$excerpt = has_excerpt( $plan_id )
+			? get_the_excerpt( $plan_id )
+			: wp_trim_words( wp_strip_all_tags( (string) $post->post_content ), 40 );
 		return array(
 			'id'          => (int) $plan_id,
-			'title'       => get_the_title( $plan_id ),
+			'title'       => self::plain_title( $plan_id ),
 			'slug'        => (string) $post->post_name,
-			'excerpt'     => has_excerpt( $plan_id )
-				? get_the_excerpt( $plan_id )
-				: wp_trim_words( wp_strip_all_tags( (string) $post->post_content ), 40 ),
+			'excerpt'     => self::plain_text( $excerpt ),
 			'content'     => wp_kses_post( wpautop( (string) $post->post_content ) ),
 			'topic'       => (string) get_post_meta( $plan_id, self::META_TOPIC, true ),
 			'length'      => (int) ( get_post_meta( $plan_id, self::META_LENGTH, true ) ?: count( $days ) ),
@@ -571,7 +573,7 @@ class HWBL_CPT_Plan {
 		foreach ( $days as $day ) {
 			if ( (int) $day['day'] === (int) $day_num ) {
 				if ( empty( $day['title'] ) && ! empty( $day['lesson_id'] ) ) {
-					$day['title'] = get_the_title( (int) $day['lesson_id'] );
+					$day['title'] = self::plain_title( (int) $day['lesson_id'] );
 				}
 				$day['lesson_link'] = ! empty( $day['lesson_id'] ) ? get_permalink( (int) $day['lesson_id'] ) : '';
 				$day = self::enrich_day_verse( $day );
@@ -580,6 +582,27 @@ class HWBL_CPT_Plan {
 			}
 		}
 		return null;
+	}
+
+	/**
+	 * Decode HTML entities/tags from a plan or post title for app/API display.
+	 *
+	 * @param int $post_id Post ID.
+	 * @return string
+	 */
+	public static function plain_title( $post_id ) {
+		return self::plain_text( get_the_title( (int) $post_id ) );
+	}
+
+	/**
+	 * Strip tags and decode entities so titles do not leak HTML into the app.
+	 *
+	 * @param string $text Raw title or excerpt.
+	 * @return string
+	 */
+	public static function plain_text( $text ) {
+		$decoded = html_entity_decode( wp_strip_all_tags( (string) $text ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+		return trim( preg_replace( '/\s+/', ' ', $decoded ) );
 	}
 
 	/**
@@ -695,6 +718,11 @@ class HWBL_CPT_Plan {
 		$day['verse_text']  = self::resolve_day_verse_text( $book_id, $chapter, $verse, $verse_end, $resolved_tr );
 		if ( is_string( $resolved_tr ) && '' !== $resolved_tr ) {
 			$day['translation'] = sanitize_key( $resolved_tr );
+		}
+
+		// Footer credit follows the text actually printed (WEB after an NIV miss).
+		if ( '' !== $day['translation'] ) {
+			$GLOBALS['hwbl_rendered_translation'] = $day['translation'];
 		}
 
 		return $day;

@@ -265,11 +265,13 @@ class HWBL_Public {
 			return $content;
 		}
 
-		// Guard against re-entry: get_plan_data() applies the_content to the plan body.
+		// Guard against re-entry: rendering the plan reads post content.
+		// Return only the plan markup. The partial already prints the intro,
+		// and prepending $content showed that same intro a second time.
 		$busy = true;
 		$html = HWBL_Shortcodes::render_plans_markup( (int) get_the_ID() );
 		$busy = false;
 
-		return $content . $html;
+		return $html;
 	}
 }

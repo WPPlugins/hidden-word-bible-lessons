@@ -248,7 +248,31 @@ class HWBL_Translation_Service {
 			return '<p class="hwbl-copyright">' . esc_html__( 'World English Bible (WEB) — Public Domain.', 'hidden-word-bible-lessons' ) . '</p>';
 		}
 
+		if ( 'ntbt' === $translation ) {
+			return '<p class="hwbl-copyright">' . self::ntbt_copyright_html() . '</p>';
+		}
+
 		return wp_kses_post( apply_filters( 'hwbl_render_copyright', '', $translation ) );
+	}
+
+	/**
+	 * Required NTBT credit (BibliaTodo agreement 1.2 §7).
+	 *
+	 * @return string HTML (linked society name).
+	 */
+	public static function ntbt_copyright_html() {
+		$url     = 'https://www.bibliatodo.com/ntbt/';
+		$society = sprintf(
+			'<a href="%s" target="_blank" rel="noopener noreferrer">%s</a>',
+			esc_url( $url ),
+			esc_html__( 'BibliaTodo Bible Society', 'hidden-word-bible-lessons' )
+		);
+
+		return sprintf(
+			/* translators: %s: linked BibliaTodo Bible Society name */
+			esc_html__( 'Santa Biblia, Nueva Traducción BibliaTodo (NTBT). Publicada por %s, sello editorial de BibliaTodo LLC. https://www.bibliatodo.com/ntbt/', 'hidden-word-bible-lessons' ),
+			$society
+		);
 	}
 
 	/**

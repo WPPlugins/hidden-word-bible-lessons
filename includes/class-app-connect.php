@@ -384,6 +384,10 @@ class HWBL_App_Connect {
 		if ( ! is_email( $email ) ) {
 			return new WP_Error( 'hwbl_invalid_email', __( 'Enter a valid email address.', 'hidden-word-bible-lessons' ), array( 'status' => 400 ) );
 		}
+		$disposable = HWBL_Disposable_Email::reject_if_disposable( $email );
+		if ( $disposable ) {
+			return $disposable;
+		}
 		if ( strlen( $password ) < 8 ) {
 			return new WP_Error( 'hwbl_weak_password', __( 'Use a password with at least 8 characters.', 'hidden-word-bible-lessons' ), array( 'status' => 400 ) );
 		}
@@ -402,6 +406,10 @@ class HWBL_App_Connect {
 				'role'       => 'subscriber',
 			)
 		);
+
+		if ( ! is_wp_error( $user_id ) && class_exists( 'HWBL_Usage_Report' ) ) {
+			HWBL_Usage_Report::stamp_source( (int) $user_id, 'companion' );
+		}
 
 		return $user_id;
 	}

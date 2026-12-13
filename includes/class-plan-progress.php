@@ -210,7 +210,7 @@ class HWBL_Plan_Progress {
 			$today    = HWBL_CPT_Plan::get_day( $plan_id, (int) $progress['current_day'] );
 			$out[]    = array(
 				'plan_id'  => $plan_id,
-				'title'    => get_the_title( $plan_id ),
+				'title'    => HWBL_CPT_Plan::plain_title( $plan_id ),
 				'url'      => (string) get_permalink( $plan_id ),
 				'progress' => $progress,
 				'today'    => $today,

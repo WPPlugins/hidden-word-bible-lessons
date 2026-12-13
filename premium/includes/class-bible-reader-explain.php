@@ -267,6 +267,13 @@ class THW_Premium_Bible_Reader_Explain {
 		$html = ( $row && class_exists( 'THW_Premium_Bible_Reader_Explain_Store' ) )
 			? THW_Premium_Bible_Reader_Explain_Store::get_explanation_html( $row )
 			: '';
+		if ( class_exists( 'THW_Premium_Tradition_Packs' ) ) {
+			$verse_context = trim(
+				(string) ( $payload['reference'] ?? '' ) . "\n" .
+				(string) ( $payload['text'] ?? '' )
+			);
+			$html = THW_Premium_Tradition_Packs::strip_offtopic_tradition_html( $html, $verse_context );
+		}
 		$url  = ( $row && class_exists( 'THW_Premium_Bible_Reader_Explain_Store' ) )
 			? THW_Premium_Bible_Reader_Explain_Store::get_public_url( $row )
 			: '';
@@ -573,6 +580,8 @@ class THW_Premium_Bible_Reader_Explain {
 			$prompt .= "\nCurriculum narrative lead-up:\n" . (string) $payload['lesson_narrative'] . "\n";
 		}
 
+		$prompt .= "\nMention baptism, the ordinances, marriage, or divorce only when this passage teaches that subject. Do not add them as a general statement of church identity.\n";
+
 		return $prompt;
 	}
 
@@ -729,6 +738,7 @@ class THW_Premium_Bible_Reader_Explain {
 			: " with sections: Historical lead-up, Why it was written, True meaning, Living it today, What follows.\n";
 		$prompt .= "If the shared explanation is already appropriate for this tradition, respond with exactly {$marker} and nothing else.\n";
 		$prompt .= "Do not invent scripture quotations beyond the passage context. Prefer {$marker} unless the difference is substantive.\n";
+		$prompt .= "A difference about baptism, marriage, divorce, or church polity counts only when this passage is about that subject. A grief or narrative passage usually needs no override.\n";
 
 		return $prompt;
 	}

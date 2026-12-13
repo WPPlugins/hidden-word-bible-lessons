@@ -4,7 +4,7 @@ Tags: bible, scripture, discipleship, memorization, verse of the day
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 2.3.32
+Stable tag: 2.4.0
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -134,6 +134,9 @@ The hub operator’s policy for The Hidden Word (accounts, AI Ask, gospel-respon
 5. Plugin settings — schedule mode and translation switcher
 
 == Changelog ==
+
+= 2.4.0 =
+* Security: Sign in with Google and Sign in with Apple require a verified email claim in the ID token and only match WordPress accounts by the provider subject (sub), not by email alone. Thanks to security researcher kta1kri for responsibly reporting this issue.
 
 = 2.3.32 =
 * Verse of the Day follows bible.com’s daily verse using YouVersion’s public list when bible.com blocks the server. No YouVersion API key is required. Verse text still comes from the Bible stored on the site
@@ -362,6 +365,9 @@ The hub operator’s policy for The Hidden Word (accounts, AI Ask, gospel-respon
 * Gutenberg block and shortcodes
 
 == Upgrade Notice ==
+
+= 2.4.0 =
+Security release: update Sign in with Google/Apple so accounts are matched by verified provider identity only. Thanks to kta1kri for the report.
 
 = 2.3.20 =
 Forty-six additional reading plans so every topic category has a second complementary plan.

@@ -1,8 +1,8 @@
 {
   "slug": "baptist",
   "label": "Baptist (general)",
-  "version": "1.1.0",
-  "framing": "Frame for a Baptist audience (non-SBC): Scripture, personal faith in Christ, believer’s baptism, congregational polity, and evangelism. Prefer New Hampshire Baptist Confession (1833) or 1689 London Baptist Confession identifiers—not BF&M unless the SBC pack is selected. Do not invent confession dumps.",
+  "version": "1.2.0",
+  "framing": "Frame for a Baptist audience (non-SBC): Scripture, personal faith in Christ, congregational life, and evangelism. Mention believer’s baptism only when the passage or question is about baptism. Prefer New Hampshire Baptist Confession (1833) or 1689 London Baptist Confession identifiers—not BF&M unless the SBC pack is selected. Do not invent confession dumps.",
   "extends": "evangelical",
   "general_gates": [
     "Stay within the provided Bible text for verse claims; do not invent quotations.",

@@ -85,7 +85,25 @@ class HWBL_Plan_Seed {
 			self::seed_phase18_plans();
 			$ver = 13;
 		}
+		if ( $ver < 14 ) {
+			self::seed_phase19_plans();
+			$ver = 14;
+		}
+		if ( $ver < 15 ) {
+			self::seed_phase20_plans();
+			$ver = 15;
+		}
+		if ( $ver < 16 ) {
+			// Refresh Divorce Recovery day text (WEB wording) on sites already seeded.
+			self::seed_phase20_plans();
+			$ver = 16;
+		}
 		update_option( self::OPT_SEEDED, (string) $ver, false );
+
+		if ( ! get_option( 'hwbl_plan_stand_firm_seeded' ) ) {
+			self::seed_stand_firm_plan();
+			update_option( 'hwbl_plan_stand_firm_seeded', '1', false );
+		}
 	}
 
 	/**
@@ -585,7 +603,7 @@ class HWBL_Plan_Seed {
 			)
 		);
 		foreach ( $existing as $eid ) {
-			if ( get_the_title( $eid ) === $title ) {
+			if ( self::titles_match( get_the_title( $eid ), $title ) ) {
 				return (int) $eid;
 			}
 		}
@@ -601,9 +619,22 @@ class HWBL_Plan_Seed {
 	 * @param bool                           $shareable Shareable flag.
 	 * @param array<int, array<string,mixed>> $days      Days.
 	 * @param string                         $excerpt   Excerpt.
+	 * @param string                         $content   Optional longer intro/content.
 	 * @return int Plan ID.
 	 */
-	public static function upsert_plan( $title, $topic, $shareable, $days, $excerpt ) {
+	/**
+	 * Create or update a plan by title.
+	 *
+	 * @param string               $title     Plan title.
+	 * @param string               $topic     Topic slug.
+	 * @param bool                 $shareable Whether the plan is shareable.
+	 * @param array<int, mixed>    $days      Day payloads.
+	 * @param string               $excerpt   Excerpt.
+	 * @param string               $content   Post content HTML.
+	 * @param string               $status    Post status (default publish; preserves callers).
+	 * @return int Plan post ID or 0.
+	 */
+	public static function upsert_plan( $title, $topic, $shareable, $days, $excerpt, $content = '', $status = 'publish' ) {
 		$plan_id  = 0;
 		$existing = get_posts(
 			array(
@@ -615,18 +646,25 @@ class HWBL_Plan_Seed {
 			)
 		);
 		foreach ( $existing as $eid ) {
-			if ( get_the_title( $eid ) === $title ) {
+			$raw = get_post( $eid );
+			$have = $raw ? (string) $raw->post_title : '';
+			if ( self::titles_match( $have, $title ) || self::titles_match( get_the_title( $eid ), $title ) ) {
 				$plan_id = (int) $eid;
 				break;
 			}
 		}
 
+		$status = sanitize_key( (string) $status );
+		if ( ! in_array( $status, array( 'publish', 'draft', 'private', 'pending' ), true ) ) {
+			$status = 'publish';
+		}
+
 		$postarr = array(
 			'post_type'    => HWBL_CPT_Plan::POST_TYPE,
-			'post_status'  => 'publish',
+			'post_status'  => $status,
 			'post_title'   => $title,
 			'post_excerpt' => $excerpt,
-			'post_content' => $excerpt,
+			'post_content' => '' !== $content ? $content : $excerpt,
 		);
 		if ( $plan_id > 0 ) {
 			$postarr['ID'] = $plan_id;
@@ -842,6 +880,48 @@ class HWBL_Plan_Seed {
 	}
 
 	/**
+	 * Phase 19: When They're Grown (parenting adult children).
+	 */
+	public static function seed_phase19_plans() {
+		self::seed_phase_definitions_file( 19 );
+	}
+
+	/**
+	 * Phase 20: Divorce Recovery (five 7-day plans).
+	 */
+	public static function seed_phase20_plans() {
+		self::seed_phase_definitions_file( 20 );
+	}
+
+	/**
+	 * Stand Firm men's study (16 long-form days) + Leader's Guide link in plan content.
+	 */
+	public static function seed_stand_firm_plan() {
+		$path = HWBL_PLUGIN_DIR . 'includes/data/plan-seed-stand-firm.php';
+		if ( ! is_readable( $path ) ) {
+			return;
+		}
+		require_once $path;
+		if ( ! function_exists( 'hwbl_plan_seed_stand_firm_definitions' ) ) {
+			return;
+		}
+		foreach ( hwbl_plan_seed_stand_firm_definitions() as $plan ) {
+			if ( empty( $plan['title'] ) || empty( $plan['days'] ) ) {
+				continue;
+			}
+			self::upsert_plan(
+				(string) $plan['title'],
+				(string) ( $plan['topic'] ?? 'men' ),
+				! empty( $plan['shareable'] ),
+				(array) $plan['days'],
+				(string) ( $plan['excerpt'] ?? '' ),
+				(string) ( $plan['content'] ?? '' ),
+				(string) ( $plan['status'] ?? 'publish' )
+			);
+		}
+	}
+
+	/**
 	 * Load and upsert plans from includes/data/plan-seed-phase{N}.php.
 	 *
 	 * @param int $phase Phase number.
@@ -867,8 +947,23 @@ class HWBL_Plan_Seed {
 				(string) ( $plan['topic'] ?? 'other' ),
 				! empty( $plan['shareable'] ),
 				(array) $plan['days'],
-				(string) ( $plan['excerpt'] ?? '' )
+				(string) ( $plan['excerpt'] ?? '' ),
+				(string) ( $plan['content'] ?? '' )
 			);
 		}
+	}
+
+	/**
+	 * Compare titles after decoding entities so curly apostrophes still match.
+	 *
+	 * @param string $left  Title.
+	 * @param string $right Title.
+	 * @return bool
+	 */
+	private static function titles_match( $left, $right ) {
+		if ( class_exists( 'HWBL_CPT_Plan' ) ) {
+			return HWBL_CPT_Plan::plain_text( $left ) === HWBL_CPT_Plan::plain_text( $right );
+		}
+		return trim( (string) $left ) === trim( (string) $right );
 	}
 }

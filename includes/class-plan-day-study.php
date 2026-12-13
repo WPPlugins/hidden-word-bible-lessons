@@ -283,7 +283,9 @@ class HWBL_Plan_Day_Study {
 		$tradition = self::resolve_tradition( (string) $request->get_param( 'tradition' ), $day, (string) ( $plan['topic'] ?? '' ) );
 		$style     = HWBL_Plan_Study_Styles::resolve( $request->get_param( 'style' ) );
 		$row       = self::find( $plan_id, $day_num, $tradition, $style );
-		return rest_ensure_response( self::format_row( $row, true ) );
+		$formatted = self::format_row( $row, true );
+		$formatted['content'] = self::polish_study_html( (string) $formatted['content'], $day );
+		return rest_ensure_response( $formatted );
 	}
 
 	/**
@@ -310,7 +312,9 @@ class HWBL_Plan_Day_Study {
 
 		$cached = self::find( $plan_id, $day_num, $tradition, $style );
 		if ( $cached ) {
-			return rest_ensure_response( self::format_row( $cached, true ) );
+			$formatted = self::format_row( $cached, true );
+			$formatted['content'] = self::polish_study_html( (string) $formatted['content'], $day );
+			return rest_ensure_response( $formatted );
 		}
 
 		if ( ! function_exists( 'thw_premium_ai_frontend_available' ) || ! thw_premium_ai_frontend_available() ) {
@@ -323,12 +327,12 @@ class HWBL_Plan_Day_Study {
 			return new WP_Error( 'thw_ai_rate_limit', __( 'Hourly AI study limit reached.', 'hidden-word-bible-lessons' ), array( 'status' => 429 ) );
 		}
 
+		// Doctrine gates follow the verse, not the devotional. A grief day
+		// mentions marriage and divorce; that must not pull a confession article
+		// into a study of "Jesus wept."
 		$context = trim(
 			(string) ( $day['verse_ref'] ?? '' ) . "\n" .
-			(string) ( $day['verse_text'] ?? '' ) . "\n" .
-			(string) ( $day['title'] ?? '' ) . "\n" .
-			wp_strip_all_tags( (string) ( $day['body'] ?? '' ) ) . "\n" .
-			$topic
+			(string) ( $day['verse_text'] ?? '' )
 		);
 		$rules = '';
 		if ( function_exists( 'thw_premium_resolve_explain_rules_for_request' ) ) {
@@ -355,6 +359,7 @@ class HWBL_Plan_Day_Study {
 		if ( ! empty( $day['body'] ) ) {
 			$prompt .= "\nDay focus:\n" . wp_strip_all_tags( (string) $day['body'] ) . "\n";
 		}
+		$prompt .= "\nApply a tradition distinctive (baptism, the ordinances, a marriage covenant, divorce grounds, church polity) only when the verse itself teaches that subject. The plan topic and the day focus describe the reader's situation. They are not a request for a doctrinal ruling. Do not cite a confession article unless the verse is about that article's subject. When you quote Scripture, use only the translation named above.\n";
 
 		$result = THW_Premium_AI_Client::generate_text( $prompt, $system );
 		if ( is_wp_error( $result ) ) {
@@ -376,7 +381,27 @@ class HWBL_Plan_Day_Study {
 			(string) ( $day['translation'] ?? '' ),
 			$html
 		);
-		return rest_ensure_response( self::format_row( $saved, false ) );
+		$formatted = self::format_row( $saved, false );
+		$formatted['content'] = self::polish_study_html( (string) $formatted['content'], $day );
+		return rest_ensure_response( $formatted );
+	}
+
+	/**
+	 * Remove tradition asides the verse does not teach.
+	 *
+	 * @param string               $html Study HTML.
+	 * @param array<string, mixed> $day  Day payload.
+	 * @return string
+	 */
+	private static function polish_study_html( $html, array $day ) {
+		if ( ! class_exists( 'THW_Premium_Tradition_Packs' ) ) {
+			return $html;
+		}
+		$context = trim(
+			(string) ( $day['verse_ref'] ?? '' ) . "\n" .
+			(string) ( $day['verse_text'] ?? '' )
+		);
+		return THW_Premium_Tradition_Packs::strip_offtopic_tradition_html( $html, $context );
 	}
 
 	/**

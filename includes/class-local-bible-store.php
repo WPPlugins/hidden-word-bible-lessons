@@ -188,6 +188,14 @@ class HWBL_Local_Bible_Store {
 				'note'    => 'Modern public-domain Spanish Bible including deuterocanonical books (Catholic-scope canon). Source: eBible.org spablm.',
 				'ebible'  => 'spablm',
 			),
+			'ntbt'      => $es + array(
+				'slug'         => 'ntbt',
+				'label'        => 'Nueva Traducción BibliaTodo (NTBT)',
+				'source'       => 'ntbt_json',
+				'license'      => 'NTBT License 1.2',
+				'note'         => 'Santa Biblia, Nueva Traducción BibliaTodo (NTBT). Publicada por BibliaTodo Bible Society, sello editorial de BibliaTodo LLC. https://www.bibliatodo.com/ntbt/',
+				'download_url' => 'https://cdn.bibliatodo.com/ntbt/texto/NTBT-json.zip',
+			),
 
 			// Latin / French Catholic.
 			'vulgate'   => $la + array(

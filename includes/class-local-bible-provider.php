@@ -52,6 +52,9 @@ class HWBL_Local_Bible_Provider implements HWBL_Translation_Provider {
 		}
 
 		$translation = sanitize_key( (string) $translation );
+		if ( 'ntbt' === $translation && class_exists( 'HWBL_Translation_Service' ) ) {
+			return '<p class="hwbl-copyright">' . HWBL_Translation_Service::ntbt_copyright_html() . '</p>';
+		}
 		if ( ! HWBL_Local_Bible_Store::is_installed( $translation ) ) {
 			return $html;
 		}

@@ -173,6 +173,11 @@
 	color: #666;
 }
 
+.hwbl-bible-reader__copyright a {
+	color: inherit;
+	text-decoration: underline;
+}
+
 .hwbl-bible-reader-notice {
 	padding: 0.75rem 1rem;
 	background: #f6f7f7;

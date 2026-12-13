@@ -212,11 +212,12 @@ class HWBL_Shortcodes {
 	 * @return string
 	 */
 	public static function render_plans_markup( $plan_id, $topic = '' ) {
+		$plan_css = HWBL_PLUGIN_DIR . 'public/css/plan.css';
 		wp_enqueue_style(
 			'hwbl-plan',
 			HWBL_PLUGIN_URL . 'public/css/plan.css',
 			array(),
-			HWBL_VERSION
+			is_readable( $plan_css ) ? (string) filemtime( $plan_css ) : HWBL_VERSION
 		);
 		wp_enqueue_script(
 			'hwbl-plan',
@@ -233,11 +234,19 @@ class HWBL_Shortcodes {
 				return '<p class="hwbl-empty">' . esc_html__( 'Plan not found.', 'hidden-word-bible-lessons' ) . '</p>';
 			}
 			unset( $plan['status'] );
-			$user_id  = get_current_user_id();
-			$progress = $user_id ? HWBL_Plan_Progress::get( $user_id, $plan_id ) : null;
-			$today    = null;
-			$preview  = false;
-			$req_day  = isset( $_GET['hwbl_plan_day'] ) ? absint( wp_unslash( $_GET['hwbl_plan_day'] ) ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+			$user_id      = get_current_user_id();
+			$on_plan_page = is_singular( HWBL_CPT_Plan::POST_TYPE ) && (int) get_queried_object_id() === (int) $plan_id;
+			$progress     = $user_id ? HWBL_Plan_Progress::get( $user_id, $plan_id ) : null;
+			// Opening a week begins Day 1. Readers should not have to click Start first.
+			if ( $user_id && $on_plan_page && ( ! $progress || (int) $progress['current_day'] < 1 ) ) {
+				$started = HWBL_Plan_Progress::start( $user_id, $plan_id );
+				if ( ! is_wp_error( $started ) ) {
+					$progress = $started;
+				}
+			}
+			$today   = null;
+			$preview = false;
+			$req_day = isset( $_GET['hwbl_plan_day'] ) ? absint( wp_unslash( $_GET['hwbl_plan_day'] ) ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 			if ( $progress && (int) $progress['current_day'] > 0 ) {
 				$view_day = $req_day > 0 ? $req_day : (int) $progress['current_day'];
 				$today    = HWBL_CPT_Plan::get_day( $plan_id, $view_day );
@@ -245,11 +254,12 @@ class HWBL_Shortcodes {
 					$today = HWBL_CPT_Plan::get_day( $plan_id, (int) $progress['current_day'] );
 				}
 			} else {
-				// Preview day 1 so verse / explain / study are visible before starting.
+				// Embedded plans still show day 1 before someone starts tracking.
 				$today   = HWBL_CPT_Plan::get_day( $plan_id, $req_day > 0 ? $req_day : 1 );
-				$preview = (bool) $today && ( ! $progress || (int) $progress['current_day'] < 1 );
+				$preview = (bool) $today && ! $on_plan_page;
 			}
-			$logged_in = (bool) $user_id;
+			$logged_in       = (bool) $user_id;
+			$hide_plan_title = is_singular( HWBL_CPT_Plan::POST_TYPE ) && (int) get_queried_object_id() === (int) $plan_id;
 			ob_start();
 			include HWBL_PLUGIN_DIR . 'public/partials/plan-day.php';
 			return (string) ob_get_clean();

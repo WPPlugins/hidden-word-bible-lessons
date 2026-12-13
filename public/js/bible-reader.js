@@ -82,6 +82,33 @@
 			}
 		}
 
+		function setCopyright(text, translation) {
+			if (!elCopyright) {
+				return;
+			}
+			elCopyright.textContent = '';
+			if (translation === 'ntbt') {
+				elCopyright.appendChild(
+					document.createTextNode(
+						'Santa Biblia, Nueva Traducción BibliaTodo (NTBT). Publicada por '
+					)
+				);
+				var link = document.createElement('a');
+				link.href = 'https://www.bibliatodo.com/ntbt/';
+				link.target = '_blank';
+				link.rel = 'noopener noreferrer';
+				link.textContent = 'BibliaTodo Bible Society';
+				elCopyright.appendChild(link);
+				elCopyright.appendChild(
+					document.createTextNode(
+						', sello editorial de BibliaTodo LLC. https://www.bibliatodo.com/ntbt/'
+					)
+				);
+				return;
+			}
+			elCopyright.textContent = text || '';
+		}
+
 		function fillTranslations() {
 			if (!elTranslation || !cfg.translations) {
 				return;
@@ -225,7 +252,7 @@
 				});
 			}
 			if (elCopyright) {
-				elCopyright.textContent = payload.copyright || '';
+				setCopyright(payload.copyright || '', state.translation);
 			}
 			if (elPrev) {
 				elPrev.disabled = !state.navigation.prev;
