@@ -224,51 +224,96 @@ class HWBL_CPT_Prayer {
 	}
 
 	/**
-	 * GET list (personal + cohort-scoped).
+	 * Cohort id stored on the signed-in member.
+	 *
+	 * @return int
+	 */
+	private static function current_member_cohort_id() {
+		$user_id = get_current_user_id();
+		if ( $user_id < 1 ) {
+			return 0;
+		}
+		$key = class_exists( 'THW_Premium_Cohort' ) ? THW_Premium_Cohort::MEMBER_META : 'thw_cohort_id';
+		return (int) get_user_meta( $user_id, $key, true );
+	}
+
+	/**
+	 * Whether this user may read one cohort's shared prayer wall.
+	 *
+	 * Cohort 0 is not a shared wall. Staff who can edit others' posts may read any cohort.
+	 *
+	 * @param int $cohort_id Cohort post ID.
+	 * @return bool
+	 */
+	private static function user_can_read_cohort_prayers( $cohort_id ) {
+		$cohort_id = (int) $cohort_id;
+		if ( $cohort_id < 1 ) {
+			return false;
+		}
+		if ( current_user_can( 'edit_others_posts' ) ) {
+			return true;
+		}
+		return $cohort_id === self::current_member_cohort_id();
+	}
+
+	/**
+	 * Query for the signed-in member's own requests that were not posted to a cohort.
+	 *
+	 * @param int $user_id User ID.
+	 * @return array<string, mixed>
+	 */
+	private static function personal_prayer_query_args( $user_id ) {
+		return array(
+			'post_type'      => self::POST_TYPE,
+			'post_status'    => 'publish',
+			'author'         => (int) $user_id,
+			'posts_per_page' => 50,
+			'meta_query'     => array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
+				array(
+					'key'   => self::META_COHORT,
+					'value' => 0,
+				),
+			),
+		);
+	}
+
+	/**
+	 * GET list (personal + the caller's own cohort).
 	 *
 	 * @param WP_REST_Request $request Request.
-	 * @return WP_REST_Response
+	 * @return WP_REST_Response|WP_Error
 	 */
 	public static function rest_list( $request ) {
 		$user_id   = get_current_user_id();
 		$cohort_id = absint( $request->get_param( 'cohort_id' ) );
 		$scope     = sanitize_key( (string) $request->get_param( 'scope' ) );
 
-		$meta_query = array();
-		if ( 'personal' === $scope || ( ! $cohort_id && 'cohort' !== $scope ) ) {
-			$args = array(
-				'post_type'      => self::POST_TYPE,
-				'post_status'    => 'publish',
-				'author'         => $user_id,
-				'posts_per_page' => 50,
-				'meta_query'     => array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
-					array(
-						'key'   => self::META_COHORT,
-						'value' => 0,
-					),
-				),
-			);
-			if ( $cohort_id > 0 ) {
-				unset( $args['author'], $args['meta_query'] );
-				$args['meta_query'] = array(
-					array(
-						'key'   => self::META_COHORT,
-						'value' => $cohort_id,
+		if ( $cohort_id > 0 || 'cohort' === $scope ) {
+			if ( $cohort_id < 1 || ! self::user_can_read_cohort_prayers( $cohort_id ) ) {
+				if ( $cohort_id < 1 ) {
+					$args = self::personal_prayer_query_args( $user_id );
+				} else {
+					return new WP_Error(
+						'hwbl_prayer_forbidden',
+						__( 'You can only view prayer requests for your own cohort.', 'hidden-word-bible-lessons' ),
+						array( 'status' => 403 )
+					);
+				}
+			} else {
+				$args = array(
+					'post_type'      => self::POST_TYPE,
+					'post_status'    => 'publish',
+					'posts_per_page' => 50,
+					'meta_query'     => array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
+						array(
+							'key'   => self::META_COHORT,
+							'value' => $cohort_id,
+						),
 					),
 				);
 			}
 		} else {
-			$args = array(
-				'post_type'      => self::POST_TYPE,
-				'post_status'    => 'publish',
-				'posts_per_page' => 50,
-				'meta_query'     => array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
-					array(
-						'key'   => self::META_COHORT,
-						'value' => $cohort_id > 0 ? $cohort_id : 0,
-					),
-				),
-			);
+			$args = self::personal_prayer_query_args( $user_id );
 		}
 
 		$posts = get_posts( $args );
@@ -298,6 +343,13 @@ class HWBL_CPT_Prayer {
 			: 'full';
 		if ( '' === trim( $text ) ) {
 			return new WP_Error( 'hwbl_prayer_empty', __( 'Prayer text is required.', 'hidden-word-bible-lessons' ), array( 'status' => 400 ) );
+		}
+		if ( $cohort_id > 0 && ! self::user_can_read_cohort_prayers( $cohort_id ) ) {
+			return new WP_Error(
+				'hwbl_prayer_forbidden',
+				__( 'You can only share a prayer request with your own cohort.', 'hidden-word-bible-lessons' ),
+				array( 'status' => 403 )
+			);
 		}
 
 		$post_id = wp_insert_post(
@@ -332,6 +384,16 @@ class HWBL_CPT_Prayer {
 		$post    = get_post( $post_id );
 		if ( ! $post || self::POST_TYPE !== $post->post_type ) {
 			return new WP_Error( 'hwbl_prayer_missing', __( 'Prayer not found.', 'hidden-word-bible-lessons' ), array( 'status' => 404 ) );
+		}
+		$prayer_cohort = (int) get_post_meta( $post_id, self::META_COHORT, true );
+		$is_author     = (int) $post->post_author === get_current_user_id();
+		$can_cohort    = $prayer_cohort > 0 && self::user_can_read_cohort_prayers( $prayer_cohort );
+		if ( ! $is_author && ! $can_cohort && ! current_user_can( 'edit_post', $post_id ) ) {
+			return new WP_Error(
+				'hwbl_prayer_forbidden',
+				__( 'You can only pray for your own requests or your cohort\'s.', 'hidden-word-bible-lessons' ),
+				array( 'status' => 403 )
+			);
 		}
 		$user_id = get_current_user_id();
 		$prayed  = get_post_meta( $post_id, self::META_PRAYED_BY, true );
@@ -470,7 +532,7 @@ class HWBL_CPT_Prayer {
 	 */
 	public static function render_cohort_wall( $cohort_id ) {
 		$cohort_id = (int) $cohort_id;
-		if ( $cohort_id < 1 || ! is_user_logged_in() ) {
+		if ( $cohort_id < 1 || ! is_user_logged_in() || ! self::user_can_read_cohort_prayers( $cohort_id ) ) {
 			return '';
 		}
 		$posts = get_posts(

@@ -4,6 +4,12 @@ The current release stays in readme.txt. This file keeps older changelog and upg
 
 == Changelog ==
 
+= 2.5.0 =
+* Security: Thank you to kta1kri for responsibly reporting that Sign in with Google and Sign in with Apple could trust an unverified email and link it to an existing WordPress account. The ID token must include a verified email, and accounts are matched only by the provider subject (sub), not by an email the app sends. Please update.
+* Companion app links are escaped when printed, including the hwbl:// and exp:// open-app buttons.
+* Plugin Check: translator comments, plain-JSON Strong’s and cross-reference packs, and dev-file cleanup.
+
+
 
 = 2.4.0 =
 * Security: Sign in with Google and Sign in with Apple require a verified email claim in the ID token and only match WordPress accounts by the provider subject (sub), not by email alone. Thanks to security researcher kta1kri for responsibly reporting this issue.
@@ -235,6 +241,10 @@ The current release stays in readme.txt. This file keeps older changelog and upg
 * Gutenberg block and shortcodes
 
 == Upgrade Notice ==
+
+= 2.5.0 =
+Security update. Thank you to kta1kri for reporting that Sign in with Google and Apple could link an account from an unverified email. Accounts now require a verified email and match only by the provider subject (sub). Please update.
+
 
 
 = 2.4.0 =
