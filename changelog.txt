@@ -4,6 +4,9 @@ The current release stays in readme.txt. This file keeps older changelog and upg
 
 == Changelog ==
 
+= 2.5.1 =
+* Security: Thank you to kta1kri for reporting that any signed-in member could list every cohort's prayer requests, including the text, status, answered note, and display name. A cohort wall is now limited to members of that cohort, or to someone who can edit others' posts. Requests posted with no cohort stay visible only to their author. Please update.
+
 = 2.5.0 =
 * Security: Thank you to kta1kri for responsibly reporting that Sign in with Google and Sign in with Apple could trust an unverified email and link it to an existing WordPress account. The ID token must include a verified email, and accounts are matched only by the provider subject (sub), not by an email the app sends. Please update.
 * Companion app links are escaped when printed, including the hwbl:// and exp:// open-app buttons.
@@ -241,6 +244,9 @@ The current release stays in readme.txt. This file keeps older changelog and upg
 * Gutenberg block and shortcodes
 
 == Upgrade Notice ==
+
+= 2.5.1 =
+Security update. Thank you to kta1kri for reporting that any signed-in member could read other cohorts' prayer requests. A cohort wall is limited to that cohort's members. Requests with no cohort stay with their author. Please update.
 
 = 2.5.0 =
 Security update. Thank you to kta1kri for reporting that Sign in with Google and Apple could link an account from an unverified email. Accounts now require a verified email and match only by the provider subject (sub). Please update.

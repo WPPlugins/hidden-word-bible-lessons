@@ -4,7 +4,7 @@ Tags: bible, scripture, discipleship, memorization, verse of the day
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 2.5.1
+Stable tag: 2.5.2
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -135,12 +135,12 @@ The hub operator’s policy for The Hidden Word (accounts, AI Ask, gospel-respon
 
 == Changelog ==
 
-= 2.5.1 =
-* Security: Thank you to kta1kri for reporting that any signed-in member could list every cohort's prayer requests, including the text, status, answered note, and display name. A cohort wall is now limited to members of that cohort, or to someone who can edit others' posts. Requests posted with no cohort stay visible only to their author. Please update.
+= 2.5.2 =
+* Security: Thank you to kta1kri for reporting that Contributors and Authors could open the Prayer Requests list in wp-admin and read the opening words and the real author of every request, including anonymous requests, other cohorts, and drafts. That screen is now limited to people who can edit others' posts. Prayer text is stored in private meta, not the title. Please update.
 
 Older releases are listed in changelog.txt.
 
 == Upgrade Notice ==
 
-= 2.5.1 =
-Security update. Thank you to kta1kri for reporting that any signed-in member could read other cohorts' prayer requests. A cohort wall is limited to that cohort's members. Requests with no cohort stay with their author. Please update.
+= 2.5.2 =
+Security update. Thank you to kta1kri for reporting that Contributors and Authors could read prayer openings and author names in wp-admin. That list is limited to editors. Prayer text is no longer stored in the title. Please update.

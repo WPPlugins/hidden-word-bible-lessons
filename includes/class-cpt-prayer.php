@@ -76,9 +76,27 @@ class HWBL_CPT_Prayer {
 	 */
 	public static function init() {
 		add_action( 'init', array( __CLASS__, 'register_post_type' ) );
+		add_action( 'init', array( __CLASS__, 'neutralize_stored_titles' ), 30 );
 		add_action( 'rest_api_init', array( __CLASS__, 'register_routes' ) );
 		add_action( 'admin_post_hwbl_prayer_create', array( __CLASS__, 'handle_web_create' ) );
+		add_action( 'add_meta_boxes_' . self::POST_TYPE, array( __CLASS__, 'add_meta_box' ) );
+		add_filter( 'manage_' . self::POST_TYPE . '_posts_columns', array( __CLASS__, 'admin_columns' ) );
+		add_action( 'manage_' . self::POST_TYPE . '_posts_custom_column', array( __CLASS__, 'admin_column_content' ), 10, 2 );
 		add_shortcode( 'hwbl_prayer', array( __CLASS__, 'render_shortcode' ) );
+	}
+
+	/**
+	 * Admin title that does not contain the prayer text.
+	 *
+	 * @param int $post_id Post ID.
+	 * @return string
+	 */
+	public static function neutral_title( $post_id ) {
+		return sprintf(
+			/* translators: %d: prayer request ID. */
+			__( 'Prayer request #%d', 'hidden-word-bible-lessons' ),
+			(int) $post_id
+		);
 	}
 
 	/**
@@ -97,15 +115,7 @@ class HWBL_CPT_Prayer {
 			wp_safe_redirect( wp_get_referer() ? wp_get_referer() : home_url( '/' ) );
 			exit;
 		}
-		$post_id = wp_insert_post(
-			array(
-				'post_type'   => self::POST_TYPE,
-				'post_status' => 'publish',
-				'post_title'  => wp_trim_words( $text, 8, '…' ),
-				'post_author' => get_current_user_id(),
-			),
-			true
-		);
+		$post_id = self::insert_prayer_post( get_current_user_id() );
 		if ( ! is_wp_error( $post_id ) && $post_id ) {
 			update_post_meta( $post_id, self::META_TEXT, $text );
 			update_post_meta( $post_id, self::META_COHORT, 0 );
@@ -134,9 +144,160 @@ class HWBL_CPT_Prayer {
 				'show_in_menu'    => 'edit.php?post_type=hwbl_lesson',
 				'capability_type' => 'post',
 				'map_meta_cap'    => true,
-				'supports'        => array( 'title', 'author' ),
+				// edit.php only checks edit_posts. Contributors and Authors have that
+				// cap, so the list (titles and author names) was visible to them.
+				// Map the list and Add New screens to edit_others_posts. Members still
+				// create requests through the front end and REST, which do not use this cap.
+				'capabilities'    => array(
+					'edit_posts'   => 'edit_others_posts',
+					'create_posts' => 'edit_others_posts',
+				),
+				'supports'        => array( 'author' ),
 			)
 		);
+	}
+
+	/**
+	 * Create a prayer post whose title does not contain the request text.
+	 *
+	 * Members create these through the front end and REST. wp_insert_post does not
+	 * check the list capability, so subscribers can still create after that cap is
+	 * limited to editors.
+	 *
+	 * @param int $author_id Author user ID.
+	 * @return int|WP_Error
+	 */
+	private static function insert_prayer_post( $author_id ) {
+		$post_id = wp_insert_post(
+			array(
+				'post_type'   => self::POST_TYPE,
+				'post_status' => 'publish',
+				'post_title'  => __( 'Prayer request', 'hidden-word-bible-lessons' ),
+				'post_author' => (int) $author_id,
+			),
+			true
+		);
+		if ( is_wp_error( $post_id ) || ! $post_id ) {
+			return $post_id;
+		}
+		self::write_neutral_title( (int) $post_id );
+		return (int) $post_id;
+	}
+
+	/**
+	 * Replace one stored title with a neutral label.
+	 *
+	 * @param int $post_id Post ID.
+	 */
+	private static function write_neutral_title( $post_id ) {
+		$post_id = (int) $post_id;
+		$updated = wp_update_post(
+			array(
+				'ID'         => $post_id,
+				'post_title' => self::neutral_title( $post_id ),
+			),
+			true
+		);
+		if ( is_wp_error( $updated ) || ! $updated ) {
+			return;
+		}
+		update_post_meta( $post_id, '_hwbl_prayer_title_neutral', '1' );
+	}
+
+	/**
+	 * Rewrite existing prayer titles that still contain the request text.
+	 *
+	 * Runs in small batches until none remain, then stops.
+	 */
+	public static function neutralize_stored_titles() {
+		if ( get_option( 'hwbl_prayer_titles_neutralized' ) ) {
+			return;
+		}
+		$ids = get_posts(
+			array(
+				'post_type'      => self::POST_TYPE,
+				'post_status'    => 'any',
+				'posts_per_page' => 50,
+				'fields'         => 'ids',
+				'no_found_rows'  => true,
+				'meta_query'     => array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
+					array(
+						'key'     => '_hwbl_prayer_title_neutral',
+						'compare' => 'NOT EXISTS',
+					),
+				),
+			)
+		);
+		if ( empty( $ids ) ) {
+			update_option( 'hwbl_prayer_titles_neutralized', '1', false );
+			return;
+		}
+		foreach ( $ids as $post_id ) {
+			self::write_neutral_title( (int) $post_id );
+		}
+	}
+
+	/**
+	 * Show the prayer text to moderators. The post title is only an ID.
+	 */
+	public static function add_meta_box() {
+		add_meta_box(
+			'hwbl_prayer_text',
+			__( 'Prayer request', 'hidden-word-bible-lessons' ),
+			array( __CLASS__, 'render_meta_box' ),
+			self::POST_TYPE,
+			'normal',
+			'high'
+		);
+	}
+
+	/**
+	 * Read-only prayer text for the edit screen.
+	 *
+	 * @param WP_Post $post Post.
+	 */
+	public static function render_meta_box( $post ) {
+		if ( ! $post instanceof WP_Post ) {
+			return;
+		}
+		if ( ! current_user_can( 'edit_post', $post->ID ) && ! current_user_can( 'edit_others_posts' ) ) {
+			return;
+		}
+		$text = (string) get_post_meta( $post->ID, self::META_TEXT, true );
+		echo '<p>' . esc_html( $text ) . '</p>';
+	}
+
+	/**
+	 * Add the request text column for moderators.
+	 *
+	 * @param array<string, string> $columns Columns.
+	 * @return array<string, string>
+	 */
+	public static function admin_columns( $columns ) {
+		$updated = array();
+		foreach ( $columns as $key => $label ) {
+			$updated[ $key ] = $label;
+			if ( 'title' === $key ) {
+				$updated['hwbl_prayer_text'] = __( 'Request', 'hidden-word-bible-lessons' );
+			}
+		}
+		if ( ! isset( $updated['hwbl_prayer_text'] ) ) {
+			$updated['hwbl_prayer_text'] = __( 'Request', 'hidden-word-bible-lessons' );
+		}
+		return $updated;
+	}
+
+	/**
+	 * Prayer text column. The list screen is already limited to editors.
+	 *
+	 * @param string $column  Column key.
+	 * @param int    $post_id Post ID.
+	 */
+	public static function admin_column_content( $column, $post_id ) {
+		if ( 'hwbl_prayer_text' !== $column || ! current_user_can( 'edit_others_posts' ) ) {
+			return;
+		}
+		echo esc_html( (string) get_post_meta( (int) $post_id, self::META_TEXT, true ) );
 	}
 
 	/**
@@ -352,15 +513,7 @@ class HWBL_CPT_Prayer {
 			);
 		}
 
-		$post_id = wp_insert_post(
-			array(
-				'post_type'   => self::POST_TYPE,
-				'post_status' => 'publish',
-				'post_title'  => wp_trim_words( $text, 8, '…' ),
-				'post_author' => get_current_user_id(),
-			),
-			true
-		);
+		$post_id = self::insert_prayer_post( get_current_user_id() );
 		if ( is_wp_error( $post_id ) ) {
 			return $post_id;
 		}
