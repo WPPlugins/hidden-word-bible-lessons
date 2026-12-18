@@ -112,12 +112,17 @@ class HWBL_App_Connect {
 		}
 		// App may send already-encoded values.
 		$url = rawurldecode( $url );
-		if ( preg_match( '#^hwbl://#i', $url ) ) {
-			return $url;
+		// A caller-supplied query or fragment can put an extra site= ahead of the
+		// real one. The app reads the first site and would send the claim code there.
+		if ( false !== strpos( $url, '?' ) || false !== strpos( $url, '#' ) ) {
+			return '';
+		}
+		if ( preg_match( '#^hwbl://auth/?$#i', $url ) ) {
+			return 'hwbl://auth';
 		}
 		// Expo Go / dev client: exp://192.168.x.x:8081/--/auth
-		if ( preg_match( '#^exps?://#i', $url ) ) {
-			return $url;
+		if ( preg_match( '#^exps?://[A-Za-z0-9._~:-]+(?:/[A-Za-z0-9._~:-]+)*/--/auth/?$#', $url ) ) {
+			return rtrim( $url, '/' );
 		}
 		return '';
 	}
@@ -133,11 +138,11 @@ class HWBL_App_Connect {
 	public static function build_auth_deep_link( $site, $code, $return_base = '' ) {
 		$query = 'site=' . rawurlencode( (string) $site ) . '&code=' . rawurlencode( (string) $code );
 		$base  = self::sanitize_return_url( $return_base );
-		if ( $base ) {
-			$sep = false !== strpos( $base, '?' ) ? '&' : '?';
-			return $base . $sep . $query;
+		if ( ! $base ) {
+			$base = 'hwbl://auth';
 		}
-		return 'hwbl://auth?' . $query;
+		// The base has no query. Always start site= and code= with ?.
+		return $base . '?' . $query;
 	}
 
 	/**

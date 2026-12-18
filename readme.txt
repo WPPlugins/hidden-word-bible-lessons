@@ -4,7 +4,7 @@ Tags: bible, scripture, discipleship, memorization, verse of the day
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 2.5.2
+Stable tag: 2.5.3
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -135,12 +135,12 @@ The hub operator’s policy for The Hidden Word (accounts, AI Ask, gospel-respon
 
 == Changelog ==
 
-= 2.5.2 =
-* Security: Thank you to kta1kri for reporting that Contributors and Authors could open the Prayer Requests list in wp-admin and read the opening words and the real author of every request, including anonymous requests, other cohorts, and drafts. That screen is now limited to people who can edit others' posts. Prayer text is stored in private meta, not the title. Please update.
+= 2.5.3 =
+* Security: Thank you to kta1kri for reporting that the app connect page accepted a return link that already contained a site address. A crafted link could place another site ahead of the real one, and the app would send the one-time connect code there. A return link may now only be a bare hwbl://auth or Expo auth address. The server adds the real site and code. Please update.
 
 Older releases are listed in changelog.txt.
 
 == Upgrade Notice ==
 
-= 2.5.2 =
-Security update. Thank you to kta1kri for reporting that Contributors and Authors could read prayer openings and author names in wp-admin. That list is limited to editors. Prayer text is no longer stored in the title. Please update.
+= 2.5.3 =
+Security update. Thank you to kta1kri for reporting that a crafted app-connect return link could send a member's one-time code to another site. Return links can no longer include their own site address. Please update.
