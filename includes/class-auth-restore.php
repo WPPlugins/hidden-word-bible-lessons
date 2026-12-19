@@ -471,7 +471,7 @@ class HWBL_Auth_Restore {
 		// Prefer current blog users with the meta; fall back to a direct query.
 		$q = new WP_User_Query(
 			array(
-				'meta_key'     => self::META_CREDS,
+				'meta_key'     => self::META_CREDS, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- Passkey restore scans users who have stored credentials, capped at 500.
 				'meta_compare' => 'EXISTS',
 				'number'       => 500,
 				'fields'       => 'ID',

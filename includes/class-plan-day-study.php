@@ -74,9 +74,9 @@ class HWBL_Plan_Day_Study {
 
 		// dbDelta adds the new compound key but does not remove the obsolete
 		// three-column unique key, which would prevent saving multiple styles.
-		$old_key = $wpdb->get_var( "SHOW INDEX FROM {$table} WHERE Key_name = 'plan_day_tradition'" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery
+		$old_key = $wpdb->get_var( "SHOW INDEX FROM {$table} WHERE Key_name = 'plan_day_tradition'" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
 		if ( $old_key ) {
-			$wpdb->query( "ALTER TABLE {$table} DROP INDEX plan_day_tradition" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.SchemaChange
+			$wpdb->query( "ALTER TABLE {$table} DROP INDEX plan_day_tradition" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.DirectDatabaseQuery.SchemaChange
 		}
 	}
 
@@ -175,6 +175,7 @@ class HWBL_Plan_Day_Study {
 	 */
 	public static function find( $plan_id, $day_num, $tradition, $style = 'devotional' ) {
 		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom studies table; lookup is the cache key.
 		$row = $wpdb->get_row(
 			$wpdb->prepare(
 				'SELECT * FROM ' . self::table_name() . ' WHERE plan_id = %d AND day_num = %d AND tradition = %s AND style = %s LIMIT 1', // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
@@ -216,6 +217,7 @@ class HWBL_Plan_Day_Study {
 
 		global $wpdb;
 		$now = current_time( 'mysql' );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- Custom studies table insert.
 		$ok  = $wpdb->insert(
 			self::table_name(),
 			array(

@@ -176,7 +176,7 @@ class HWBL_Journal_Store {
 		global $wpdb;
 		$table = self::table_name();
 		$now   = current_time( 'mysql', true );
-		$result = $wpdb->replace( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery
+		$result = $wpdb->replace( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom journal table upsert.
 			$table,
 			array(
 				'user_id'        => (int) $user_id,

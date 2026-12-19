@@ -4,7 +4,7 @@ Tags: bible, scripture, discipleship, memorization, verse of the day
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 2.5.3
+Stable tag: 2.5.5
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -133,14 +133,24 @@ The hub operator’s policy for The Hidden Word (accounts, AI Ask, gospel-respon
 4. Lesson editor with verse reference and enrichment meta boxes
 5. Plugin settings — schedule mode and translation switcher
 
+== Security acknowledgments ==
+
+Thank you, kta1kri, for these reports:
+
+* Sign in with Google and Apple (2.4.0, 2.5.0): verified email required; accounts match only by provider subject.
+* Prayer walls (2.5.1): a cohort wall is limited to that cohort.
+* Prayer Requests in wp-admin (2.5.2): list limited to editors; prayer text is not stored in the title.
+* App connect (2.5.3): a return link cannot carry its own site address.
+* Leader journal inbox (2.5.5): Contributors and Authors cannot read shared reflections. Editors and assigned leaders can; a leader sees only their cohort members.
+
 == Changelog ==
 
-= 2.5.3 =
-* Security: Thank you to kta1kri for reporting that the app connect page accepted a return link that already contained a site address. A crafted link could place another site ahead of the real one, and the app would send the one-time connect code there. A return link may now only be a bare hwbl://auth or Expo auth address. The server adds the real site and code. Please update.
+= 2.5.5 =
+* Security: Thank you to kta1kri. The leader journal inbox is closed to Contributors and Authors. Please update.
 
 Older releases are listed in changelog.txt.
 
 == Upgrade Notice ==
 
-= 2.5.3 =
-Security update. Thank you to kta1kri for reporting that a crafted app-connect return link could send a member's one-time code to another site. Return links can no longer include their own site address. Please update.
+= 2.5.5 =
+Security update. Thank you to kta1kri for the reports listed above. Please update.

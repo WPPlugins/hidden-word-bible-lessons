@@ -337,7 +337,7 @@ class HWBL_Church_Network {
 				'orderby'        => 'title',
 				'order'          => 'ASC',
 				'no_found_rows'  => true,
-				'meta_query'     => array(
+				'meta_query'     => array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- Hub directory is capped at 200 published churches.
 					array(
 						'key'   => self::META_STATUS,
 						'value' => 'active',
@@ -692,8 +692,8 @@ class HWBL_Church_Network {
 				'post_status'    => 'any',
 				'posts_per_page' => 1,
 				'fields'         => 'ids',
-				'meta_key'       => self::META_SITE_URL,
-				'meta_value'     => untrailingslashit( $site_url ),
+				'meta_key'       => self::META_SITE_URL, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- Exact hub church URL lookup, one row.
+				'meta_value'     => untrailingslashit( $site_url ), // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value -- Exact hub church URL lookup, one row.
 				'no_found_rows'  => true,
 			)
 		);

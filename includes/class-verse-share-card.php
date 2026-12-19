@@ -83,7 +83,7 @@ class HWBL_Verse_Share_Card {
 		if ( $wa ) {
 			$html .= sprintf(
 				' <a class="hwbl-btn hwbl-btn-secondary" href="%1$s" target="_blank" rel="noopener noreferrer">%2$s</a>',
-				esc_attr( $wa ),
+				esc_url( $wa ),
 				esc_html__( 'WhatsApp', 'hidden-word-bible-lessons' )
 			);
 		}

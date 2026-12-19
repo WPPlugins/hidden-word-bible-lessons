@@ -380,9 +380,26 @@ class THW_Premium_Verse_Of_The_Day {
 			</blockquote>
 			<p class="thw-votd__share">
 				<?php
-				echo HWBL_Verse_Share_Card::button_html( // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
-					(string) ( $payload['text'] ?? '' ),
-					(string) ( $payload['reference'] ?? '' )
+				echo wp_kses(
+					HWBL_Verse_Share_Card::button_html(
+						(string) ( $payload['text'] ?? '' ),
+						(string) ( $payload['reference'] ?? '' )
+					),
+					array(
+						'button' => array(
+							'type'                  => true,
+							'class'                 => true,
+							'data-hwbl-share-verse' => true,
+							'data-verse'            => true,
+							'data-ref'              => true,
+						),
+						'a'      => array(
+							'class'  => true,
+							'href'   => true,
+							'target' => true,
+							'rel'    => true,
+						),
+					)
 				);
 				?>
 			</p>

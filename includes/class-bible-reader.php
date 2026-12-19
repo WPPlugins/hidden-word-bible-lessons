@@ -1200,10 +1200,12 @@ class HWBL_Bible_Reader {
 					<?php if ( ! empty( $features['concordance'] ) ) : ?>
 						<div class="hwbl-bible-reader__concordance-panel" hidden>
 							<?php
-							echo HWBL_Bible_Concordance::render_shortcode( // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- shortcode returns escaped HTML.
-								array(
-									'title'       => __( 'Bible Concordance', 'hidden-word-bible-lessons' ),
-									'translation' => $translation,
+							echo wp_kses_post(
+								HWBL_Bible_Concordance::render_shortcode(
+									array(
+										'title'       => __( 'Bible Concordance', 'hidden-word-bible-lessons' ),
+										'translation' => self::sanitize_translation( $translation ),
+									)
 								)
 							);
 							?>

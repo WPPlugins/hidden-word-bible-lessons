@@ -269,7 +269,85 @@ class HWBL_Plan_Journal {
 	}
 
 	/**
+	 * Plan ID from a REST request.
+	 *
+	 * @param WP_REST_Request|array<string, mixed> $request Request.
+	 * @return int
+	 */
+	private static function request_plan_id( $request ) {
+		if ( is_object( $request ) && method_exists( $request, 'get_param' ) ) {
+			return (int) $request->get_param( 'id' );
+		}
+		if ( isset( $request['id'] ) ) {
+			return (int) $request['id'];
+		}
+		return 0;
+	}
+
+	/**
+	 * Cohort IDs the current user leads.
+	 *
+	 * @return int[]
+	 */
+	private static function led_cohort_ids() {
+		$user_id = get_current_user_id();
+		if ( $user_id < 1 || ! class_exists( 'THW_Premium_Cohort' ) || ! function_exists( 'get_posts' ) ) {
+			return array();
+		}
+
+		$ids = get_posts(
+			array(
+				'post_type'              => 'thw_cohort',
+				'post_status'            => array( 'publish', 'private', 'draft' ),
+				'posts_per_page'         => 200,
+				'fields'                 => 'ids',
+				'meta_key'               => '_thw_leader_user_id', // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- Leader inbox scoped to assigned cohorts.
+				'meta_value'             => $user_id, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value -- Leader inbox scoped to assigned cohorts.
+				'no_found_rows'          => true,
+				'update_post_meta_cache' => false,
+				'update_post_term_cache' => false,
+			)
+		);
+
+		return array_values( array_filter( array_map( 'intval', (array) $ids ) ) );
+	}
+
+	/**
+	 * Member user IDs in cohorts the current user leads.
+	 *
+	 * @return int[]
+	 */
+	private static function led_cohort_member_ids() {
+		$member_ids = array();
+		$meta_key   = class_exists( 'THW_Premium_Cohort' ) ? THW_Premium_Cohort::MEMBER_META : 'thw_cohort_id';
+
+		foreach ( self::led_cohort_ids() as $cohort_id ) {
+			if ( class_exists( 'THW_Premium_Cohort' ) ) {
+				$member_ids = array_merge( $member_ids, THW_Premium_Cohort::get_member_user_ids( $cohort_id ) );
+			}
+			if ( function_exists( 'get_users' ) ) {
+				$users      = get_users(
+					array(
+						'meta_key'   => $meta_key, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- Cohort membership lookup for leader inbox scope.
+						'meta_value' => $cohort_id, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value -- Cohort membership lookup for leader inbox scope.
+						'fields'     => 'ID',
+					)
+				);
+				$member_ids = array_merge( $member_ids, array_map( 'intval', (array) $users ) );
+			}
+		}
+
+		return array_values( array_unique( array_filter( array_map( 'intval', $member_ids ) ) ) );
+	}
+
+	/**
 	 * Whether current user can view shared plan reflections.
+	 *
+	 * edit_posts is not leader access. Contributors and Authors have that
+	 * capability and must not read other members' shared journals.
+	 * Site editors may read the inbox. Assigned cohort leaders may open it
+	 * only when they lead at least one cohort; rest_leader_inbox() then
+	 * returns only those cohorts' members.
 	 *
 	 * @param WP_REST_Request $request Request.
 	 * @return bool
@@ -278,21 +356,15 @@ class HWBL_Plan_Journal {
 		if ( ! is_user_logged_in() || ! current_user_can( 'read' ) ) {
 			return false;
 		}
-		if ( current_user_can( 'edit_posts' ) ) {
-			return true;
-		}
-		$plan_id = (int) $request['id'];
+		$plan_id = self::request_plan_id( $request );
 		if ( $plan_id < 1 ) {
 			return false;
 		}
-		if ( (int) get_post_field( 'post_author', $plan_id ) === get_current_user_id() ) {
+		if ( current_user_can( 'edit_others_posts' ) ) {
 			return true;
 		}
-		if ( class_exists( 'THW_Premium_Cohort' ) ) {
-			// Leaders with cohort edit capability can read shared reflections.
-			return current_user_can( 'edit_thw_cohorts' );
-		}
-		return false;
+		// Assigned leaders only. The leader cap alone is not enough for every plan.
+		return ! empty( self::led_cohort_ids() );
 	}
 
 	/**
@@ -349,6 +421,7 @@ class HWBL_Plan_Journal {
 		global $wpdb;
 		$table = self::table_name();
 		if ( $plan_id > 0 ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom journal table; counts change on each save.
 			$total = (int) $wpdb->get_var(
 				$wpdb->prepare(
 					"SELECT COUNT(*) FROM {$table} WHERE user_id = %d AND plan_id = %d", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
@@ -356,6 +429,7 @@ class HWBL_Plan_Journal {
 					$plan_id
 				)
 			);
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom journal table; timeline is per user.
 			$rows = $wpdb->get_results(
 				$wpdb->prepare(
 					"SELECT * FROM {$table} WHERE user_id = %d AND plan_id = %d ORDER BY updated_at DESC, id DESC LIMIT %d OFFSET %d", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
@@ -367,12 +441,14 @@ class HWBL_Plan_Journal {
 				ARRAY_A
 			);
 		} else {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom journal table; counts change on each save.
 			$total = (int) $wpdb->get_var(
 				$wpdb->prepare(
 					"SELECT COUNT(*) FROM {$table} WHERE user_id = %d", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 					$user_id
 				)
 			);
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom journal table; timeline is per user.
 			$rows = $wpdb->get_results(
 				$wpdb->prepare(
 					"SELECT * FROM {$table} WHERE user_id = %d ORDER BY updated_at DESC, id DESC LIMIT %d OFFSET %d", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
@@ -413,6 +489,7 @@ class HWBL_Plan_Journal {
 		}
 
 		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom journal table; list is the current user's day.
 		$rows = $wpdb->get_results(
 			$wpdb->prepare(
 				'SELECT * FROM ' . self::table_name() . ' WHERE user_id = %d AND plan_id = %d AND day_num = %d ORDER BY id ASC', // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
@@ -445,32 +522,39 @@ class HWBL_Plan_Journal {
 			return new WP_Error( 'hwbl_plan_not_found', __( 'Plan not found.', 'hidden-word-bible-lessons' ), array( 'status' => 404 ) );
 		}
 
+		$scope_ids = null;
+		if ( ! current_user_can( 'edit_others_posts' ) ) {
+			$scope_ids = self::led_cohort_member_ids();
+			if ( empty( $scope_ids ) ) {
+				return rest_ensure_response( array( 'entries' => array() ) );
+			}
+		}
+
 		global $wpdb;
 		$table = self::table_name();
+		$where = 'plan_id = %d AND share_with_leader = 1';
+		$args  = array( $plan_id );
 		if ( $day_num > 0 ) {
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-			$rows = $wpdb->get_results(
-				$wpdb->prepare(
-					"SELECT * FROM {$table} WHERE plan_id = %d AND share_with_leader = 1 AND day_num = %d ORDER BY updated_at DESC LIMIT %d OFFSET %d", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-					$plan_id,
-					$day_num,
-					$per_page,
-					$offset
-				),
-				ARRAY_A
-			);
-		} else {
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-			$rows = $wpdb->get_results(
-				$wpdb->prepare(
-					"SELECT * FROM {$table} WHERE plan_id = %d AND share_with_leader = 1 ORDER BY day_num ASC, updated_at DESC LIMIT %d OFFSET %d", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-					$plan_id,
-					$per_page,
-					$offset
-				),
-				ARRAY_A
-			);
+			$where .= ' AND day_num = %d';
+			$args[] = $day_num;
 		}
+		if ( is_array( $scope_ids ) ) {
+			$placeholders = implode( ',', array_fill( 0, count( $scope_ids ), '%d' ) );
+			$where       .= " AND user_id IN ({$placeholders})";
+			$args         = array_merge( $args, $scope_ids );
+		}
+		$order  = $day_num > 0 ? 'updated_at DESC' : 'day_num ASC, updated_at DESC';
+		$args[] = $per_page;
+		$args[] = $offset;
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		$rows = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT * FROM {$table} WHERE {$where} ORDER BY {$order} LIMIT %d OFFSET %d", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				$args
+			),
+			ARRAY_A
+		);
 		$out = array();
 		foreach ( is_array( $rows ) ? $rows : array() as $row ) {
 			$out[] = self::format_entry( $row );
@@ -501,6 +585,7 @@ class HWBL_Plan_Journal {
 
 		global $wpdb;
 		$now = current_time( 'mysql' );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- Custom journal table insert.
 		$ok  = $wpdb->insert(
 			self::table_name(),
 			array(
@@ -519,6 +604,7 @@ class HWBL_Plan_Journal {
 			return new WP_Error( 'hwbl_journal_save_failed', __( 'Could not save journal entry.', 'hidden-word-bible-lessons' ), array( 'status' => 500 ) );
 		}
 
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Read back the row just inserted.
 		$row = $wpdb->get_row(
 			$wpdb->prepare( 'SELECT * FROM ' . self::table_name() . ' WHERE id = %d', (int) $wpdb->insert_id ), // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
 			ARRAY_A
@@ -543,6 +629,7 @@ class HWBL_Plan_Journal {
 		}
 
 		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom journal table; lookup is the current user's entry.
 		$row = $wpdb->get_row(
 			$wpdb->prepare(
 				'SELECT * FROM ' . self::table_name() . ' WHERE id = %d AND user_id = %d AND plan_id = %d AND day_num = %d LIMIT 1', // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
@@ -560,6 +647,7 @@ class HWBL_Plan_Journal {
 		$entry_text = (string) $row['entry'];
 		if ( class_exists( 'HWBL_Crisis_Guard' ) && HWBL_Crisis_Guard::is_crisis( $entry_text ) ) {
 			$reply = HWBL_Crisis_Guard::helpline_plain();
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom journal table update.
 			$wpdb->update(
 				self::table_name(),
 				array(
@@ -627,6 +715,7 @@ class HWBL_Plan_Journal {
 
 		// Second-pass crisis check on model output is unnecessary; re-check user text only.
 		self::increment_rate_limit( get_current_user_id() );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom journal table update.
 		$wpdb->update(
 			self::table_name(),
 			array(
